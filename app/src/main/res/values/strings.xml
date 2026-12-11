@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ring Manager</string>
+
+    <string name="status_on">Schedule on</string>
+    <string name="status_off">Schedule off</string>
+    <string name="summary_off">Turn on the schedule to switch between Silent and Ring automatically every day.</string>
+    <string name="summary_next_silent">Next: Silent at %1$s %2$s.</string>
+    <string name="summary_next_ring">Next: Ring restores at %1$s %2$s.</string>
+    <string name="day_today">today</string>
+    <string name="day_tomorrow">tomorrow</string>
+    <string name="now_label">Now: %1$s</string>
+    <string name="mode_ring">Ring</string>
+    <string name="mode_silent">Silent</string>
+    <string name="mode_vibrate">Vibrate</string>
+
+    <string name="toggle_title">Daily schedule</string>
+    <string name="toggle_on_desc">Runs every day, even after a restart</string>
+    <string name="toggle_off_desc">Paused. Times are kept.</string>
+
+    <string name="section_times">Times</string>
+    <string name="silent_start">Silent start</string>
+    <string name="ring_restore">Ring restore</string>
+    <string name="a11y_change_time">change time</string>
+
+    <string name="dnd_needed_title">Do Not Disturb access needed</string>
+    <string name="dnd_needed_body">Android only lets apps switch the phone to Silent with this access. Ring Manager uses it for nothing else.</string>
+    <string name="exact_needed_title">Allow alarms for on-time changes</string>
+    <string name="exact_needed_body">Without \"Alarms &amp; reminders\" access, Android may change the mode a few minutes late.</string>
+    <string name="autostart_title">Keep it running after a restart</string>
+    <string name="autostart_body">On this phone, turn on Autostart and set Battery saver to \"No restrictions\" for Ring Manager, so the schedule survives a restart.</string>
+
+    <string name="dnd_dialog_title">Allow Do Not Disturb access</string>
+    <string name="dnd_dialog_body">To turn on Silent mode at your set time, find Ring Manager on the next screen and allow access. Come back here and the schedule turns on.</string>
+
+    <string name="action_allow_access">Allow access</string>
+    <string name="action_allow_alarms">Allow alarms</string>
+    <string name="action_app_settings">Open app settings</string>
+    <string name="action_open_settings">Open settings</string>
+    <string name="action_not_now">Not now</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+
+    <string name="msg_schedule_on">Schedule on. Silent at %1$s, Ring at %2$s.</string>
+    <string name="msg_schedule_off">Schedule off.</string>
+    <string name="msg_silent_set">Silent start set to %1$s.</string>
+    <string name="msg_ring_set">Ring restore set to %1$s.</string>
+    <string name="msg_same_time">Silent and Ring times must be different.</string>
+</resources>

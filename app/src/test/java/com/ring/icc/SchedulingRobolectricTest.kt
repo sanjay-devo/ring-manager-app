@@ -1,0 +1,129 @@
+package com.ring.icc
+
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import androidx.test.core.app.ApplicationProvider
+import com.ring.icc.data.AppliedMode
+import com.ring.icc.data.ScheduleStore
+import com.ring.icc.schedule.AlarmScheduler
+import com.ring.icc.schedule.RingerController
+import com.ring.icc.schedule.ScheduleAlarmReceiver
+import com.ring.icc.schedule.SystemEventReceiver
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.TimeZone
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+@ConscryptMode(ConscryptMode.Mode.OFF) // no native Conscrypt needed; keeps tests portable (e.g. ARM Linux CI)
+class SchedulingRobolectricTest {
+    private lateinit var context: Context
+    private lateinit var audio: AudioManager
+    private lateinit var nm: NotificationManager
+    private lateinit var am: AlarmManager
+    private lateinit var store: ScheduleStore
+    private val ist = ZoneId.of("Asia/Kolkata")
+
+    @Before fun setUp() {
+        TimeZone.setDefault(TimeZone.getTimeZone(ist))
+        context = ApplicationProvider.getApplicationContext()
+        audio = context.getSystemService(AudioManager::class.java)
+        nm = context.getSystemService(NotificationManager::class.java)
+        am = context.getSystemService(AlarmManager::class.java)
+        store = ScheduleStore(context)
+        shadowOf(nm).setNotificationPolicyAccessGranted(true)
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        store.setSilentMinutes(10 * 60)
+        store.setRingMinutes(16 * 60 + 45)
+    }
+
+    private fun at(h: Int, m: Int) = ZonedDateTime.of(2026, 12, 12, h, m, 0, 0, ist)
+
+    @Test fun silentAndRingActuallyChangeRingerMode() {
+        assertTrue(RingerController.applySilent(context))
+        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+        assertTrue(RingerController.applyRing(context))
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+    }
+
+    @Test fun withoutDndAccessNothingChangesAndErrorIsRecorded() {
+        shadowOf(nm).setNotificationPolicyAccessGranted(false)
+        assertFalse(RingerController.applySilent(context))
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+        assertEquals(RingerController.ERROR_NO_ACCESS, store.lastError)
+    }
+
+    @Test fun enablingSchedulesTwoExactAlarmsAtTheRightTimes() {
+        store.setEnabled(true)
+        AlarmScheduler.reschedule(context, at(9, 0).toInstant().toEpochMilli())
+        val alarms = shadowOf(am).scheduledAlarms
+        assertEquals(2, alarms.size)
+        val times = alarms.map { it.triggerAtTime }.sorted()
+        assertEquals(at(10, 0).toInstant().toEpochMilli(), times[0])
+        assertEquals(at(16, 45).toInstant().toEpochMilli(), times[1])
+        assertTrue(alarms.all { it.allowWhileIdle })
+    }
+
+    @Test fun disabledScheduleRegistersNoAlarms() {
+        store.setEnabled(false)
+        AlarmScheduler.reschedule(context, at(9, 0).toInstant().toEpochMilli())
+        assertTrue(shadowOf(am).scheduledAlarms.isEmpty())
+    }
+
+    @Test fun alarmReceiverSilencesAndBooksNextDay() {
+        store.setEnabled(true)
+        ScheduleAlarmReceiver().onReceive(context, Intent(AlarmScheduler.ACTION_SILENT))
+        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+        assertEquals(AppliedMode.SILENT, store.lastApplied)
+        assertEquals(2, shadowOf(am).scheduledAlarms.size)
+
+        ScheduleAlarmReceiver().onReceive(context, Intent(AlarmScheduler.ACTION_RING))
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+        assertEquals(AppliedMode.RING, store.lastApplied)
+    }
+
+    @Test fun bootRecreatesAlarmsAndCatchesUpMissedSilent() {
+        store.setEnabled(true)
+        store.lastApplied = AppliedMode.RING
+        // Phone was off at 10:00 and boots at 11:30: alarms are gone, Silent was missed.
+        shadowOf(am).scheduledAlarms.clear()
+        AlarmScheduler.syncNow(context, at(11, 30))
+        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+        assertEquals(2, shadowOf(am).scheduledAlarms.size)
+    }
+
+    @Test fun bootReceiverRestoresAlarms() {
+        store.setEnabled(true)
+        SystemEventReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        assertEquals(2, shadowOf(am).scheduledAlarms.size)
+    }
+
+    @Test fun bootDoesNotOverrideWhenAlreadyInExpectedMode() {
+        store.setEnabled(true)
+        store.lastApplied = AppliedMode.RING
+        audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE // user's own choice outside the window
+        AlarmScheduler.syncNow(context, at(18, 0))
+        assertEquals(AudioManager.RINGER_MODE_VIBRATE, audio.ringerMode)
+    }
+
+    @Test fun withoutExactPermissionFallsBackToInexactAlarm() {
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        store.setEnabled(true)
+        AlarmScheduler.reschedule(context, at(9, 0).toInstant().toEpochMilli())
+        assertEquals(2, shadowOf(am).scheduledAlarms.size)
+    }
+}
