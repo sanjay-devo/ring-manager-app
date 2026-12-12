@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import com.ring.icc.data.AppliedMode
 import com.ring.icc.data.ScheduleStore
+import com.ring.icc.data.RuleStore
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -17,6 +18,8 @@ object AlarmScheduler {
     const val ACTION_RING = "com.ring.icc.action.RING"
     private const val REQ_SILENT = 1001
     private const val REQ_RING = 1002
+    const val ACTION_RULE_TRANSITION = "com.ring.icc.action.RULE_TRANSITION"
+    private const val REQ_RULE = 1003
 
     fun canScheduleExact(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -30,6 +33,10 @@ object AlarmScheduler {
         if (!settings.enabled || settings.silentMinutes == settings.ringMinutes) return
         set(context, ACTION_SILENT, REQ_SILENT, ScheduleMath.nextTriggerMillis(settings.silentMinutes, nowMillis))
         set(context, ACTION_RING, REQ_RING, ScheduleMath.nextTriggerMillis(settings.ringMinutes, nowMillis))
+        val zoneNow = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(nowMillis), ZoneId.systemDefault())
+        RuleScheduleMath.nextTransition(RuleStore(context).all(), zoneNow)?.let {
+            set(context, ACTION_RULE_TRANSITION, REQ_RULE, it.toInstant().toEpochMilli())
+        }
     }
 
     /**
@@ -41,7 +48,8 @@ object AlarmScheduler {
         val store = ScheduleStore(context)
         val s = store.load()
         if (!s.enabled || s.silentMinutes == s.ringMinutes) return
-        val shouldBeSilent = ScheduleMath.isInSilentWindow(s.silentMinutes, s.ringMinutes, ScheduleMath.minutesOf(now))
+        val shouldBeSilent = ScheduleMath.isInSilentWindow(s.silentMinutes, s.ringMinutes, ScheduleMath.minutesOf(now)) ||
+            RuleScheduleMath.isSilent(RuleStore(context).all(), now)
         val expected = if (shouldBeSilent) AppliedMode.SILENT else AppliedMode.RING
         if (store.lastApplied != expected) {
             if (shouldBeSilent) RingerController.applySilent(context) else RingerController.applyRing(context)
@@ -52,6 +60,7 @@ object AlarmScheduler {
         val am = context.getSystemService(AlarmManager::class.java)
         am.cancel(pending(context, ACTION_SILENT, REQ_SILENT))
         am.cancel(pending(context, ACTION_RING, REQ_RING))
+        am.cancel(pending(context, ACTION_RULE_TRANSITION, REQ_RULE))
     }
 
     private fun set(context: Context, action: String, requestCode: Int, triggerAt: Long) {
