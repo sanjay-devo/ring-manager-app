@@ -16,6 +16,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,11 +38,12 @@ import java.io.File
 import java.util.Locale
 import java.util.Calendar
 
-private enum class MainTab { RING, TASKS, ALARM }
+private enum class MainTab { RING, TASKS, ALARM, PROFILE }
 
 @Composable
 fun RingManagerApp() {
     var tab by remember { mutableStateOf(MainTab.RING) }
+    var showRingtonePreferences by remember { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -81,6 +85,12 @@ fun RingManagerApp() {
                             onClick = { tab = MainTab.ALARM },
                             icon = { Icon(Icons.Outlined.Alarm, contentDescription = "Alarm") }
                         )
+                        PillNavigationItem(
+                            selected = tab == MainTab.PROFILE,
+                            label = "Profile",
+                            onClick = { tab = MainTab.PROFILE; showRingtonePreferences = false },
+                            icon = { Icon(Icons.Outlined.AccountCircle, contentDescription = "Profile") }
+                        )
                     }
                 }
             }
@@ -91,6 +101,7 @@ fun RingManagerApp() {
                 MainTab.RING -> RingManagerScreen()
                 MainTab.TASKS -> TasksScreen()
                 MainTab.ALARM -> AlarmsScreen()
+                MainTab.PROFILE -> if (showRingtonePreferences) RingtonePreferencesScreen(onBack = { showRingtonePreferences = false }) else ProfileScreen(onOpenRingtone = { showRingtonePreferences = true })
             }
         }
     }
@@ -189,23 +200,11 @@ private fun AlarmsScreen() {
     var title by remember { mutableStateOf("Alarm") }
     var hour by remember { mutableIntStateOf(7) }
     var minute by remember { mutableIntStateOf(0) }
-    var ringtoneName by remember { mutableStateOf("Beep Beep") }
-    var ringtonePath by remember { mutableStateOf<String?>(null) }
-    val picker= rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if(uri!=null) {
-            runCatching {
-                val name="ringtone_${System.currentTimeMillis()}" + (context.contentResolver.getType(uri)?.substringAfter("/")?.let { ".$it" } ?: ".audio")
-                val target=File(context.filesDir,name)
-                context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
-                ringtonePath=Uri.fromFile(target).toString()
-                ringtoneName=target.name
-            }
-        }
-    }
+    val ringtonePrefs = remember { context.getSharedPreferences("ringtone_preferences", android.content.Context.MODE_PRIVATE) }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text("Alarm",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.weight(1f))
-            Button(onClick={title="Alarm";hour=7;minute=0;ringtoneName="Beep Beep";ringtonePath=null;showAdd=true},shape=CircleShape){Text("Add alarm")}
+            Button(onClick={title="Alarm";hour=7;minute=0;showAdd=true},shape=CircleShape){Text("Add alarm")}
         }
         Spacer(Modifier.height(16.dp))
         if(alarms.isEmpty()) Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("No alarms set")}
@@ -215,7 +214,7 @@ private fun AlarmsScreen() {
                     Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(String.format(Locale.getDefault(),"%02d:%02d",alarm.hour,alarm.minute),style=MaterialTheme.typography.headlineSmall)
-                            Text("${alarm.title} · ${alarm.ringtoneName}",style=MaterialTheme.typography.bodySmall)
+                            Text(alarm.title,style=MaterialTheme.typography.bodySmall)
                         }
                         Switch(checked=alarm.enabled,onCheckedChange={v->
                             val updated=alarm.copy(enabled=v);db.saveAlarm(updated)
@@ -238,14 +237,61 @@ private fun AlarmsScreen() {
                 Spacer(Modifier.width(8.dp))
                 OutlinedTextField(value=String.format(Locale.getDefault(),"%02d",minute),onValueChange={it.toIntOrNull()?.takeIf{n->n in 0..59}?.let{minute=it}},label={Text("Minute")},modifier=Modifier.weight(1f))
             }
-            Text("Ringtone: $ringtoneName")
-            OutlinedButton(onClick={picker.launch(arrayOf("audio/*"))},modifier=Modifier.fillMaxWidth()){Text("Import ringtone")}
-            Text("Imported tones are copied into Ring Manager's private storage.",style=MaterialTheme.typography.bodySmall)
+
         }},
         confirmButton={TextButton(enabled=title.isNotBlank(),onClick={
-            val alarm=PlannerAlarm(title=title.trim(),hour=hour,minute=minute,ringtoneName=ringtoneName,ringtonePath=ringtonePath)
+            val alarm=PlannerAlarm(title=title.trim(),hour=hour,minute=minute,ringtoneName=ringtonePrefs.getString("name", "Beep Beep") ?: "Beep Beep",ringtonePath=ringtonePrefs.getString("path", null))
             val id=db.saveAlarm(alarm);PlannerAlarmScheduler.schedule(context,alarm.copy(id=id));alarms=db.alarms();showAdd=false
         }){Text("Save")}},
         dismissButton={TextButton(onClick={showAdd=false}){Text("Cancel")}}
     )
+}
+
+@Composable
+private fun ProfileScreen(onOpenRingtone: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Profile", style = MaterialTheme.typography.headlineMedium)
+        Text("Preferences", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(Modifier.fillMaxWidth(), onClick = onOpenRingtone) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.MusicNote, contentDescription = null)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Ringtone", style = MaterialTheme.typography.titleMedium)
+                    Text("Choose the default alarm sound", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RingtonePreferencesScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("ringtone_preferences", android.content.Context.MODE_PRIVATE) }
+    var ringtoneName by remember { mutableStateOf(prefs.getString("name", "Beep Beep") ?: "Beep Beep") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) runCatching {
+            val extension = context.contentResolver.getType(uri)?.substringAfter("/")?.let { ".$it" } ?: ".audio"
+            val target = File(context.filesDir, "default_ringtone_" + System.currentTimeMillis() + extension)
+            context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+            ringtoneName = target.name
+            prefs.edit().putString("name", ringtoneName).putString("path", Uri.fromFile(target).toString()).apply()
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+            Text("Ringtone", style = MaterialTheme.typography.headlineMedium)
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Default alarm ringtone", style = MaterialTheme.typography.titleMedium)
+                Text(ringtoneName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { picker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Import ringtone") }
+                Text("Imported tones are copied into Ring Manager's private storage and used for new alarms.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
