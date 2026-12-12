@@ -33,13 +33,25 @@ jobs:
           for attempt in 1 2 3; do
             echo "Gradle build/test attempt ${attempt}/3"
             if ./gradlew --no-daemon testDebugUnitTest assembleDebug; then
-              exit 0
+              break
             fi
-            if [ "${attempt}" -lt 3 ]; then
-              delay=$((attempt * 20))
-              echo "Build failed; retrying in ${delay}s (transient dependency throttling/network failures may clear)."
-              sleep "${delay}"
+            if [ "${attempt}" -eq 3 ]; then
+              echo "Build and tests failed after 3 attempts."
+              exit 1
             fi
+            delay=$((attempt * 20))
+            echo "Build failed; retrying in ${delay}s."
+            sleep "${delay}"
           done
-          echo "Build and tests failed after 3 attempts."
-          exit 1
+      - name: Stage versioned debug APK
+        run: |
+          mkdir -p release/1.0.1
+          cp app/build/outputs/apk/debug/app-debug.apk release/1.0.1/RingManager-1.0.1-debug.apk
+          ls -lh release/1.0.1/
+      - name: Upload versioned APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RingManager-1.0.1-debug-apk
+          path: release/1.0.1/RingManager-1.0.1-debug.apk
+          if-no-files-found: error
+          retention-days: 30
