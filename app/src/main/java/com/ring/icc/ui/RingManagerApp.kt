@@ -303,7 +303,7 @@ private fun ProfileScreen(onOpenRingtone: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Profile", style = MaterialTheme.typography.headlineMedium)
         Text("Preferences", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Card(Modifier.fillMaxWidth(), onClick = onOpenRingtone) {
+        Card(onClick = onOpenRingtone, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.MusicNote, contentDescription = null)
                 Spacer(Modifier.width(14.dp))
