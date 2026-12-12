@@ -10,6 +10,8 @@ data class ScheduleSettings(
     val enabled: Boolean,
     val silentMinutes: Int,
     val ringMinutes: Int,
+    /** Days the daily window starts on, java.util.Calendar values (Sunday=1 ... Saturday=7). */
+    val days: Set<Int> = ScheduleStore.ALL_DAYS,
 )
 
 /**
@@ -24,7 +26,21 @@ class ScheduleStore(context: Context) {
         enabled = prefs.getBoolean(KEY_ENABLED, false),
         silentMinutes = prefs.getInt(KEY_SILENT, DEFAULT_SILENT),
         ringMinutes = prefs.getInt(KEY_RING, DEFAULT_RING),
+        days = loadDays(),
     )
+
+    /** Settings saved before 1.0.5 have no days key; they keep running every day. */
+    private fun loadDays(): Set<Int> {
+        val raw = prefs.getString(KEY_DAYS, null) ?: return ALL_DAYS
+        val days = raw.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..7 }.toSet()
+        return days.ifEmpty { ALL_DAYS }
+    }
+
+    fun setDays(days: Set<Int>) {
+        val valid = days.filter { it in 1..7 }.toSet()
+        require(valid.isNotEmpty()) { "At least one day is required" }
+        prefs.edit().putString(KEY_DAYS, valid.sorted().joinToString(",")).apply()
+    }
     fun setEnabled(enabled: Boolean) = prefs.edit().putBoolean(KEY_ENABLED, enabled).apply()
     fun setSilentMinutes(minutes: Int) = prefs.edit().putInt(KEY_SILENT, minutes).apply()
     fun setRingMinutes(minutes: Int) = prefs.edit().putInt(KEY_RING, minutes).apply()
@@ -52,6 +68,8 @@ class ScheduleStore(context: Context) {
         private const val KEY_LAST = "last_applied"
         private const val KEY_DND_BY_APP = "dnd_by_app"
         private const val KEY_ERROR = "last_error"
+        private const val KEY_DAYS = "days"
+        val ALL_DAYS: Set<Int> = (1..7).toSet()
         const val DEFAULT_SILENT = 10 * 60        // 10:00 AM
         const val DEFAULT_RING = 16 * 60 + 45     // 04:45 PM
     }

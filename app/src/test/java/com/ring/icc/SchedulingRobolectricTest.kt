@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.ring.icc.data.AppliedMode
 import com.ring.icc.data.ScheduleStore
 import com.ring.icc.data.RuleStore
+import com.ring.icc.data.SilentRule
 import com.ring.icc.schedule.AlarmScheduler
 import com.ring.icc.schedule.RingerController
 import com.ring.icc.schedule.ScheduleAlarmReceiver
@@ -47,6 +48,7 @@ class SchedulingRobolectricTest {
         am = context.getSystemService(AlarmManager::class.java)
         store = ScheduleStore(context)
         RuleStore(context).save(emptyList())
+        store.setDays(ScheduleStore.ALL_DAYS)
         shadowOf(nm).setNotificationPolicyAccessGranted(true)
         org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
         audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
@@ -135,5 +137,63 @@ class SchedulingRobolectricTest {
         store.setEnabled(true)
         AlarmScheduler.reschedule(context, at(9, 0).toInstant().toEpochMilli())
         assertEquals(2, shadowOf(am).scheduledAlarms.size)
+    }
+
+    // ---- 1.0.5: daily window and custom rules work together; daily window has its own days ----
+
+    private val monToSat = setOf(2, 3, 4, 5, 6, 7)
+
+    @Test fun customRuleDoesNotCancelDailyWindow() {
+        store.setEnabled(true)
+        store.lastApplied = AppliedMode.SILENT
+        audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+        RuleStore(context).save(listOf(SilentRule(name = "lunch", silentMinutes = 13 * 60 + 40, ringMinutes = 14 * 60 + 10, days = monToSat)))
+        // Saturday 1:19 pm is inside the daily 10:00-4:45 window, so the phone must stay Silent.
+        AlarmScheduler.syncNow(context, at(13, 19))
+        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+        val alarms = shadowOf(am).scheduledAlarms
+        assertEquals(1, alarms.size)
+        assertEquals(at(16, 45).toInstant().toEpochMilli(), alarms.single().triggerAtTime)
+    }
+
+    @Test fun customRuleOutsideDailyWindowSilencesAndRestores() {
+        store.setEnabled(true)
+        store.lastApplied = AppliedMode.RING
+        RuleStore(context).save(listOf(SilentRule(name = "Night", silentMinutes = 22 * 60, ringMinutes = 6 * 60, days = monToSat)))
+        AlarmScheduler.syncNow(context, at(18, 0))
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+        assertEquals(at(22, 0).toInstant().toEpochMilli(), shadowOf(am).scheduledAlarms.single().triggerAtTime)
+        AlarmScheduler.syncNow(context, at(23, 0))
+        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+        assertEquals(at(6, 0).plusDays(1).toInstant().toEpochMilli(), shadowOf(am).scheduledAlarms.single().triggerAtTime)
+    }
+
+    @Test fun disabledCustomRulesKeepClassicDailyAlarms() {
+        store.setEnabled(true)
+        RuleStore(context).save(listOf(SilentRule(name = "Off", silentMinutes = 13 * 60, ringMinutes = 14 * 60, enabled = false)))
+        AlarmScheduler.reschedule(context, at(9, 0).toInstant().toEpochMilli())
+        assertEquals(2, shadowOf(am).scheduledAlarms.size)
+    }
+
+    @Test fun dailyWindowSkipsUnselectedDays() {
+        store.setEnabled(true)
+        store.setDays(monToSat)
+        store.lastApplied = AppliedMode.SILENT
+        val sunday = at(11, 0).plusDays(1)
+        AlarmScheduler.syncNow(context, sunday)
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+        // Next change is Monday 10:00.
+        assertEquals(at(10, 0).plusDays(2).toInstant().toEpochMilli(), shadowOf(am).scheduledAlarms.single().triggerAtTime)
+        // Saturday is selected, so it is still silenced.
+        AlarmScheduler.syncNow(context, at(11, 0))
+        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+    }
+
+    @Test fun dailyDaysPersistAndOldSettingsMeanEveryDay() {
+        context.getSharedPreferences("ring_schedule", Context.MODE_PRIVATE).edit().remove("days").commit()
+        assertEquals(ScheduleStore.ALL_DAYS, ScheduleStore(context).load().days)
+        store.setDays(setOf(2, 3, 4, 5, 6))
+        assertEquals(setOf(2, 3, 4, 5, 6), ScheduleStore(context).load().days)
+        assertEquals(10 * 60, ScheduleStore(context).load().silentMinutes)
     }
 }

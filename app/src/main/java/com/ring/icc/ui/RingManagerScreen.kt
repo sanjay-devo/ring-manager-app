@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,6 +101,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ring.icc.R
 import com.ring.icc.data.ScheduleStore
 import com.ring.icc.data.RuleStore
+import com.ring.icc.data.ScheduleSettings
 import com.ring.icc.data.SilentRule
 import com.ring.icc.schedule.AlarmScheduler
 import com.ring.icc.schedule.RingerController
@@ -128,6 +130,7 @@ fun RingManagerScreen() {
     var enabled by remember { mutableStateOf(initial.enabled) }
     var silentMinutes by remember { mutableIntStateOf(initial.silentMinutes) }
     var ringMinutes by remember { mutableIntStateOf(initial.ringMinutes) }
+    var dailyDays by remember { mutableStateOf(initial.days) }
     var hasDnd by remember { mutableStateOf(RingerController.hasDndAccess(context)) }
     var canExact by remember { mutableStateOf(AlarmScheduler.canScheduleExact(context)) }
     var batteryUnrestricted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
@@ -255,7 +258,7 @@ fun RingManagerScreen() {
                 StatusHeader(
                     enabled = enabled,
                     ringerMode = ringerMode,
-                    summary = if (rules.isNotEmpty()) "Custom rules control the schedule" else scheduleSummary(context, enabled, silentMinutes, ringMinutes, ::fmt),
+                    summary = scheduleSummary(context, enabled, ScheduleSettings(enabled, silentMinutes, ringMinutes, dailyDays), rules, ::fmt),
                 )
 
                 // One toggle controls the whole schedule.
@@ -300,26 +303,47 @@ fun RingManagerScreen() {
                     }
                 }
 
-                if (rules.isEmpty()) {
-                    SectionLabel(stringResource(R.string.section_times))
-                    AppCard {
-                        TimeRow(
-                            icon = Icons.AutoMirrored.Outlined.VolumeOff,
-                            label = stringResource(R.string.silent_start),
-                            value = fmt(silentMinutes),
-                            onClick = { picker = PickerTarget.SILENT },
-                        )
-                        HorizontalDivider(color = LocalExtraColors.current.border, thickness = 1.dp)
-                        TimeRow(
-                            icon = Icons.AutoMirrored.Outlined.VolumeUp,
-                            label = stringResource(R.string.ring_restore),
-                            value = fmt(ringMinutes),
-                            onClick = { picker = PickerTarget.RING },
-                        )
+                SectionLabel(stringResource(R.string.section_times))
+                AppCard {
+                    TimeRow(
+                        icon = Icons.AutoMirrored.Outlined.VolumeOff,
+                        label = stringResource(R.string.silent_start),
+                        value = fmt(silentMinutes),
+                        onClick = { picker = PickerTarget.SILENT },
+                    )
+                    HorizontalDivider(color = LocalExtraColors.current.border, thickness = 1.dp)
+                    TimeRow(
+                        icon = Icons.AutoMirrored.Outlined.VolumeUp,
+                        label = stringResource(R.string.ring_restore),
+                        value = fmt(ringMinutes),
+                        onClick = { picker = PickerTarget.RING },
+                    )
+                    HorizontalDivider(color = LocalExtraColors.current.border, thickness = 1.dp)
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = Tokens.SpaceLg, vertical = Tokens.SpaceMd),
+                        verticalArrangement = Arrangement.spacedBy(Tokens.SpaceSm),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Repeat on", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            Text(daysSummary(dailyDays), style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.inkSecondary)
+                        }
+                        DaySelector(selected = dailyDays) { day ->
+                            val next = if (day in dailyDays) dailyDays - day else dailyDays + day
+                            if (next.isEmpty()) {
+                                say("Keep at least one day")
+                            } else {
+                                store.setDays(next)
+                                dailyDays = next
+                                if (enabled) {
+                                    AlarmScheduler.syncNow(context)
+                                    refreshSystemState()
+                                }
+                            }
+                        }
                     }
                 }
 
-                SectionLabel(if (rules.isEmpty()) "Custom rules" else "Custom schedule")
+                SectionLabel("Custom rules")
                 AppCard {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = Tokens.SpaceLg, vertical = Tokens.SpaceMd),
@@ -327,7 +351,7 @@ fun RingManagerScreen() {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("Your rules", style = MaterialTheme.typography.titleMedium)
-                            Text("${rules.size} custom rules", style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.inkSecondary)
+                            Text(if (rules.size == 1) "1 rule · works with daily times" else "${rules.size} rules · work with daily times", style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.inkSecondary)
                         }
                         PillButton("Add rule", primary = true) {
                             editingRule = null
@@ -344,27 +368,23 @@ fun RingManagerScreen() {
                     } else {
                         rules.forEach { rule ->
                             HorizontalDivider(color = LocalExtraColors.current.border, thickness = 1.dp)
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = Tokens.SpaceLg, vertical = Tokens.SpaceMd),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f).clickable { editingRule = rule; showRuleEditor = true }) {
-                                    Text(rule.name, style = MaterialTheme.typography.titleMedium)
-                                    Text("${fmt(rule.silentMinutes)} – ${fmt(rule.ringMinutes)}", style = MaterialTheme.typography.bodyMedium)
-                                    Text(rule.days.sorted().joinToString(" ") { dayLabel(it) }, style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.inkSecondary)
-                                }
-                                Switch(checked = rule.enabled, onCheckedChange = { checked ->
+                            RuleItem(
+                                rule = rule,
+                                timeText = "${fmt(rule.silentMinutes)} – ${fmt(rule.ringMinutes)}" +
+                                    if (rule.silentMinutes > rule.ringMinutes) " (next day)" else "",
+                                onOpen = { editingRule = rule; showRuleEditor = true },
+                                onToggle = { checked ->
                                     rules = rules.map { if (it.id == rule.id) it.copy(enabled = checked) else it }
                                     ruleStore.save(rules)
-                                    if (enabled) AlarmScheduler.syncNow(context)
-                                })
-                                TextButton(onClick = { editingRule = rule; showRuleEditor = true }) { Text("Edit") }
-                                TextButton(onClick = {
+                                    if (enabled) { AlarmScheduler.syncNow(context); refreshSystemState() }
+                                },
+                                onDelete = {
                                     rules = rules.filterNot { it.id == rule.id }
                                     ruleStore.save(rules)
-                                    if (enabled) AlarmScheduler.syncNow(context)
-                                }) { Text("Delete") }
-                            }
+                                    if (enabled) { AlarmScheduler.syncNow(context); refreshSystemState() }
+                                    say("Rule deleted")
+                                },
+                            )
                         }
                     }
                 }
@@ -462,6 +482,7 @@ fun RingManagerScreen() {
                 showRuleEditor = false
                 editingRule = null
                 if (enabled) AlarmScheduler.syncNow(context)
+                if (enabled) refreshSystemState()
                 say("Rule saved")
             },
         )
@@ -509,28 +530,20 @@ private fun RuleEditorDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Add rule" else "Edit rule") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Rule name") }, singleLine = true)
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Rule name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Silent start", modifier = Modifier.weight(1f))
                     TextButton(onClick = { timeTarget = 0 }) { Text(formatTime(silent, is24h)) }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Ring restore", modifier = Modifier.weight(1f))
                     TextButton(onClick = { timeTarget = 1 }) { Text(formatTime(ring, is24h)) }
                 }
                 Text("Repeat on", style = MaterialTheme.typography.labelLarge)
-                val labels = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
-                labels.forEachIndexed { index, label ->
-                    val day = index + 1
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = day in days, onCheckedChange = { checked ->
-                            days = if (checked) days + day else days - day
-                        })
-                        Text(label)
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                DaySelector(selected = days) { day -> days = if (day in days) days - day else days + day }
+                Text(daysSummary(days), style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.inkSecondary)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Rule enabled", modifier = Modifier.weight(1f))
                     Switch(checked = enabled, onCheckedChange = { enabled = it })
                 }
@@ -566,6 +579,91 @@ private fun RuleEditorDialog(
 
 private fun dayLabel(calendarDay: Int): String = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     .getOrElse(calendarDay - 1) { "" }
+
+private val DAY_ORDER = listOf(2, 3, 4, 5, 6, 7, 1) // Mon first
+
+internal fun daysSummary(days: Set<Int>): String = when {
+    days.size == 7 -> "Every day"
+    days == setOf(2, 3, 4, 5, 6) -> "Weekdays"
+    days == setOf(1, 7) -> "Weekends"
+    days.isEmpty() -> "No days"
+    else -> DAY_ORDER.filter { it in days }.joinToString(", ") { dayLabel(it) }
+}
+
+/** Seven equal-width day toggles that fit any screen width. */
+@Composable
+private fun DaySelector(selected: Set<Int>, onToggle: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        DAY_ORDER.forEach { day ->
+            val on = day in selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 40.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+                    .border(1.dp, if (on) MaterialTheme.colorScheme.primary else LocalExtraColors.current.border, RoundedCornerShape(50))
+                    .toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle(day) })
+                    .semantics { contentDescription = dayLabel(day) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    dayLabel(day).take(2),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RuleItem(
+    rule: SilentRule,
+    timeText: String,
+    onOpen: () -> Unit,
+    onToggle: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(start = Tokens.SpaceLg, end = Tokens.SpaceSm, top = Tokens.SpaceMd, bottom = Tokens.SpaceXs),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(rule.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(timeText, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    daysSummary(rule.days),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LocalExtraColors.current.inkSecondary,
+                )
+            }
+            Spacer(Modifier.width(Tokens.SpaceSm))
+            Switch(
+                checked = rule.enabled,
+                onCheckedChange = onToggle,
+                modifier = Modifier.semantics { contentDescription = "Enable ${rule.name}" },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                    checkedBorderColor = MaterialTheme.colorScheme.primary,
+                    uncheckedThumbColor = LocalExtraColors.current.inkSecondary,
+                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    uncheckedBorderColor = LocalExtraColors.current.inkSecondary,
+                ),
+            )
+            Spacer(Modifier.width(Tokens.SpaceSm))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onOpen) { Text("Edit") }
+            TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
 
 @Composable
 private fun StatusHeader(enabled: Boolean, ringerMode: Int, summary: String) {
@@ -787,23 +885,22 @@ internal fun formatTime(minutes: Int, is24h: Boolean): String {
 private fun scheduleSummary(
     context: Context,
     enabled: Boolean,
-    silent: Int,
-    ring: Int,
+    settings: ScheduleSettings,
+    rules: List<SilentRule>,
     fmt: (Int) -> String,
 ): String {
     if (!enabled) return context.getString(R.string.summary_off)
     val now = ZonedDateTime.now()
-    val nowMin = ScheduleMath.minutesOf(now)
-    val inSilent = ScheduleMath.isInSilentWindow(silent, ring, nowMin)
-    val nextIsRing = inSilent
-    val nextMinutes = if (nextIsRing) ring else silent
-    val next = ScheduleMath.nextTrigger(nextMinutes, now)
-    val day = context.getString(
-        if (next.toLocalDate() == now.toLocalDate()) R.string.day_today else R.string.day_tomorrow
-    )
+    val next = AlarmScheduler.nextChange(settings, rules, now) ?: return "No silent time is set."
+    val nextIsRing = AlarmScheduler.shouldBeSilent(settings, rules, now)
+    val day = when (next.toLocalDate()) {
+        now.toLocalDate() -> context.getString(R.string.day_today)
+        now.toLocalDate().plusDays(1) -> context.getString(R.string.day_tomorrow)
+        else -> "on " + next.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
+    }
     return context.getString(
         if (nextIsRing) R.string.summary_next_ring else R.string.summary_next_silent,
-        fmt(nextMinutes), day,
+        fmt(next.hour * 60 + next.minute), day,
     )
 }
 
