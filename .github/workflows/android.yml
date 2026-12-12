@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/**
+      - fix/**
   pull_request:
 
 permissions:
@@ -43,15 +44,45 @@ jobs:
             echo "Build failed; retrying in ${delay}s."
             sleep "${delay}"
           done
-      - name: Stage versioned debug APK
+
+      # Only trusted pushes to main create distributable APK/AAB files.
+      # Pull-request and feature-branch builds never receive signing secrets.
+      - name: Restore release signing key
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          RING_KEYSTORE_BASE64: ${{ secrets.RING_KEYSTORE_BASE64 }}
+          RING_KEYSTORE_PASSWORD: ${{ secrets.RING_KEYSTORE_PASSWORD }}
+          RING_KEY_ALIAS: ${{ secrets.RING_KEY_ALIAS }}
+          RING_KEY_PASSWORD: ${{ secrets.RING_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
+          test -n "$RING_KEYSTORE_BASE64"
+          test -n "$RING_KEYSTORE_PASSWORD"
+          test -n "$RING_KEY_ALIAS"
+          test -n "$RING_KEY_PASSWORD"
+          echo "$RING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ring-release.jks"
+          test -s "$RUNNER_TEMP/ring-release.jks"
+          echo "RING_KEYSTORE_FILE=$RUNNER_TEMP/ring-release.jks" >> "$GITHUB_ENV"
+          echo "RING_KEYSTORE_PASSWORD=$RING_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "RING_KEY_ALIAS=$RING_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "RING_KEY_PASSWORD=$RING_KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK and AAB
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          ./gradlew --no-daemon assembleRelease bundleRelease
           mkdir -p release/1.0.1
-          cp app/build/outputs/apk/debug/app-debug.apk release/1.0.1/RingManager-1.0.1-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk release/1.0.1/RingManager-1.0.1-release.apk
+          cp app/build/outputs/bundle/release/app-release.aab release/1.0.1/RingManager-1.0.1-release.aab
           ls -lh release/1.0.1/
-      - name: Upload versioned APK
+
+      - name: Upload signed release APK and AAB
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: RingManager-1.0.1-debug-apk
-          path: release/1.0.1/RingManager-1.0.1-debug.apk
+          name: RingManager-1.0.1-signed-release
+          path: |
+            release/1.0.1/RingManager-1.0.1-release.apk
+            release/1.0.1/RingManager-1.0.1-release.aab
           if-no-files-found: error
           retention-days: 30
