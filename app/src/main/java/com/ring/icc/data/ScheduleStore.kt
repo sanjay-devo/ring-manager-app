@@ -25,7 +25,6 @@ class ScheduleStore(context: Context) {
         silentMinutes = prefs.getInt(KEY_SILENT, DEFAULT_SILENT),
         ringMinutes = prefs.getInt(KEY_RING, DEFAULT_RING),
     )
-
     fun setEnabled(enabled: Boolean) = prefs.edit().putBoolean(KEY_ENABLED, enabled).apply()
     fun setSilentMinutes(minutes: Int) = prefs.edit().putInt(KEY_SILENT, minutes).apply()
     fun setRingMinutes(minutes: Int) = prefs.edit().putInt(KEY_RING, minutes).apply()

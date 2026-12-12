@@ -22,9 +22,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -46,60 +44,47 @@ import java.io.File
 import java.util.Locale
 import java.util.Calendar
 
-private enum class MainTab { RING, TASKS, ALARM, PROFILE }
+private enum class MainTab { RING, TASKS, ALARM }
 
 @Composable
 fun RingManagerApp() {
     var tab by remember { mutableStateOf(MainTab.RING) }
-    var showRingtonePreferences by remember { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
                     .navigationBarsPadding(),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(30.dp)
+                color = Color.White,
+                shape = RoundedCornerShape(32.dp),
+                tonalElevation = 0.dp,
+                shadowElevation = 4.dp
             ) {
-                Surface(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                    color = Color.White,
-                    shape = RoundedCornerShape(22.dp),
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        PillNavigationItem(
-                            selected = tab == MainTab.RING,
-                            label = "Home",
-                            onClick = { tab = MainTab.RING },
-                            icon = { Icon(Icons.Outlined.Home, contentDescription = "Home") }
-                        )
-                        PillNavigationItem(
-                            selected = tab == MainTab.TASKS,
-                            label = "Search",
-                            onClick = { tab = MainTab.TASKS },
-                            icon = { Icon(Icons.Outlined.Search, contentDescription = "Search") }
-                        )
-                        PillNavigationItem(
-                            selected = tab == MainTab.ALARM,
-                            label = "Notification",
-                            onClick = { tab = MainTab.ALARM },
-                            icon = { Icon(Icons.Outlined.Notifications, contentDescription = "Notification") }
-                        )
-                        PillNavigationItem(
-                            selected = tab == MainTab.PROFILE,
-                            label = "Profile",
-                            onClick = { tab = MainTab.PROFILE; showRingtonePreferences = false },
-                            icon = { Icon(Icons.Outlined.PersonOutline, contentDescription = "Profile") }
-                        )
-                    }
+                    PillNavigationItem(
+                        selected = tab == MainTab.RING,
+                        label = "Ring",
+                        onClick = { tab = MainTab.RING },
+                        icon = { Icon(Icons.Outlined.Home, contentDescription = "Ring") }
+                    )
+                    PillNavigationItem(
+                        selected = tab == MainTab.TASKS,
+                        label = "Tasks",
+                        onClick = { tab = MainTab.TASKS },
+                        icon = { Icon(Icons.Outlined.TaskAlt, contentDescription = "Tasks") }
+                    )
+                    PillNavigationItem(
+                        selected = tab == MainTab.ALARM,
+                        label = "Alarm",
+                        onClick = { tab = MainTab.ALARM },
+                        icon = { Icon(Icons.Outlined.Alarm, contentDescription = "Alarm") }
+                    )
                 }
             }
         }
@@ -109,7 +94,6 @@ fun RingManagerApp() {
                 MainTab.RING -> RingManagerScreen()
                 MainTab.TASKS -> TasksScreen()
                 MainTab.ALARM -> AlarmsScreen()
-                MainTab.PROFILE -> if (showRingtonePreferences) RingtonePreferencesScreen(onBack = { showRingtonePreferences = false }) else ProfileScreen(onOpenRingtone = { showRingtonePreferences = true })
             }
         }
     }
