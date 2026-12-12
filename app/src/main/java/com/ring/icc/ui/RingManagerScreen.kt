@@ -724,6 +724,10 @@ private fun openAutostartSettings(context: Context) {
     safeStart(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
 }
 
+private fun openAppSettings(context: Context) {
+    safeStart(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+}
+
 private fun safeStart(context: Context, intent: Intent): Boolean = try {
     context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
 } catch (_: ActivityNotFoundException) {
