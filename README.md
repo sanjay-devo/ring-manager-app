@@ -3,7 +3,7 @@
 Native Android app (Kotlin + Jetpack Compose) that switches the phone to **Silent** at a daily time and restores **Ring** at another daily time.
 
 - Package: `com.ring.icc`
-- Version: `1.0.0` (versionCode 1)
+- Version: `1.0.1` (versionCode 2)
 - minSdk 26 (Android 8.0), target/compile SDK 34
 - No Firebase, no backend, no login, no internet permission.
 
