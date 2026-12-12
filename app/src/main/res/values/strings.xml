@@ -237,4 +237,26 @@
     <string name="backup_export_failed">Could not save the backup</string>
     <string name="backup_imported">Backup restored (%1$d items)</string>
     <string name="backup_import_failed">That file is not a Ring Manager backup</string>
+    <!-- Google Assistant / AlarmClock requests -->
+    <string name="voice_alarm_set">Alarm set for %1$s in Ring Manager.</string>
+    <string name="voice_alarm_already_set">An alarm for %1$s is already set in Ring Manager.</string>
+    <string name="voice_alarm_missing_time">No time was given. Please say a time, like 7:30 AM.</string>
+    <string name="voice_alarm_invalid_time">That time isn\'t valid. Hours must be 0 to 23 and minutes 0 to 59.</string>
+    <string name="voice_alarm_not_scheduled">The alarm was saved but couldn\'t be scheduled.</string>
+    <string name="voice_alarm_dismiss_unclear">I couldn\'t tell which alarm to cancel.</string>
+    <string name="voice_alarm_dismissed_ringing">Alarm dismissed.</string>
+    <string name="voice_alarm_dismissed_next">Dismissed your next alarm at %1$s.</string>
+    <string name="voice_alarm_none_found">No matching alarm in Ring Manager.</string>
+    <string name="voice_alarm_nothing_ringing">No alarm is ringing right now.</string>
+    <string name="voice_alarm_snooze_invalid">Snooze must be between 1 and 60 minutes.</string>
+    <string name="voice_alarm_unsupported">Ring Manager can\'t handle that request.</string>
+    <string name="voice_alarm_failed">Something went wrong. The alarm wasn\'t changed.</string>
+    <plurals name="voice_alarm_turned_off">
+        <item quantity="one">Turned off %1$d alarm.</item>
+        <item quantity="other">Turned off %1$d alarms.</item>
+    </plurals>
+    <plurals name="voice_alarm_snoozed">
+        <item quantity="one">Snoozed for %1$d minute.</item>
+        <item quantity="other">Snoozed for %1$d minutes.</item>
+    </plurals>
 </resources>

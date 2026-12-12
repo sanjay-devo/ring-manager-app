@@ -96,7 +96,8 @@ class AlarmRingService : Service() {
                 }
             }
             ACTION_DISMISS -> finish(intent.getLongExtra(PlannerAlarmReceiver.EXTRA_ID, -1L), Outcome.DISMISS)
-            ACTION_SNOOZE -> finish(intent.getLongExtra(PlannerAlarmReceiver.EXTRA_ID, -1L), Outcome.SNOOZE)
+            ACTION_SNOOZE -> finish(intent.getLongExtra(PlannerAlarmReceiver.EXTRA_ID, -1L), Outcome.SNOOZE,
+                intent.getIntExtra(EXTRA_SNOOZE_MINUTES, 0).takeIf { it in 1..60 })
             else -> if (current == null) stopSelfSafely()
         }
         return START_NOT_STICKY
@@ -128,7 +129,7 @@ class AlarmRingService : Service() {
 
     private val silenceRunnable = Runnable { current?.let { finish(it.id, Outcome.SILENCED) } }
 
-    private fun finish(id: Long, outcome: Outcome) {
+    private fun finish(id: Long, outcome: Outcome, snoozeMinutes: Int? = null) {
         val info = current
         val targetId = if (id > 0) id else info?.id ?: return stopSelfSafely()
         if (info != null && info.id == targetId) {
@@ -140,7 +141,7 @@ class AlarmRingService : Service() {
         PlannerRepository.scope.launch {
             when (outcome) {
                 Outcome.DISMISS -> repo.notifyChanged()
-                Outcome.SNOOZE -> repo.snooze(targetId)
+                Outcome.SNOOZE -> repo.snooze(targetId, snoozeMinutes)
                 Outcome.SILENCED -> repo.onAlarmSilenced(targetId, info?.ringAt ?: System.currentTimeMillis())
             }
             withContext(Dispatchers.Main) {
@@ -266,6 +267,8 @@ class AlarmRingService : Service() {
         const val ACTION_START = "com.ring.icc.alarm.RING_START"
         const val ACTION_DISMISS = "com.ring.icc.alarm.RING_DISMISS"
         const val ACTION_SNOOZE = "com.ring.icc.alarm.RING_SNOOZE"
+        /** Optional snooze length (minutes) for [ACTION_SNOOZE], e.g. from a voice request. */
+        const val EXTRA_SNOOZE_MINUTES = "com.ring.icc.alarm.SNOOZE_MINUTES"
         private const val RAMP_START = 0.05f
         private const val RAMP_INTERVAL_MS = 1000L
         private const val RAMP_DURATION_MS = 30_000L
@@ -273,6 +276,9 @@ class AlarmRingService : Service() {
         private val _ringing = MutableStateFlow<RingingAlarm?>(null)
         /** The alarm currently ringing (same process), observed by [AlarmActivity]. */
         val ringing: StateFlow<RingingAlarm?> = _ringing.asStateFlow()
+
+        @androidx.annotation.VisibleForTesting
+        internal fun setRingingForTests(info: RingingAlarm?) { _ringing.value = info }
 
         /**
          * Starts ringing. A background foreground-service start is allowed for setAlarmClock alarms; if the OS
@@ -290,11 +296,12 @@ class AlarmRingService : Service() {
         }
 
         /** Routes Dismiss/Snooze to the service when [id] is ringing. Returns false when it is not. */
-        fun sendIfRinging(context: Context, id: Long, action: String): Boolean {
+        fun sendIfRinging(context: Context, id: Long, action: String, snoozeMinutes: Int? = null): Boolean {
             if (_ringing.value?.id != id) return false
             return try {
                 context.startService(Intent(context, AlarmRingService::class.java).setAction(action)
-                    .putExtra(PlannerAlarmReceiver.EXTRA_ID, id))
+                    .putExtra(PlannerAlarmReceiver.EXTRA_ID, id)
+                    .apply { if (snoozeMinutes != null) putExtra(EXTRA_SNOOZE_MINUTES, snoozeMinutes) })
                 true
             } catch (e: Exception) {
                 false

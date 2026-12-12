@@ -326,6 +326,10 @@ class PlannerRepository private constructor(context: Context) {
         fun get(context: Context): PlannerRepository =
             instance ?: synchronized(this) { instance ?: PlannerRepository(context).also { instance = it } }
 
+        /** Tests only: drop the cached instance so each test gets a fresh database. */
+        @androidx.annotation.VisibleForTesting
+        internal fun resetForTests() { instance?.db?.close(); instance = null }
+
         /** Process-wide scope for work that must outlive a receiver/service call. */
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
