@@ -123,6 +123,7 @@ fun RingManagerScreen() {
     var hasDnd by remember { mutableStateOf(RingerController.hasDndAccess(context)) }
     var canExact by remember { mutableStateOf(AlarmScheduler.canScheduleExact(context)) }
     var batteryUnrestricted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+    var batterySetupAttempted by rememberSaveable { mutableStateOf(false) }
     var ringerMode by remember { mutableIntStateOf(RingerController.currentRingerMode(context)) }
     var lastError by remember { mutableStateOf(store.lastError) }
     var picker by rememberSaveable { mutableStateOf<PickerTarget?>(null) }
@@ -321,7 +322,7 @@ fun RingManagerScreen() {
                         primary = true,
                         onAction = { openExactAlarmSettings(context) },
                     )
-                } else if (enabled && !batteryUnrestricted) {
+                } else if (enabled && !batteryUnrestricted && !batterySetupAttempted) {
                     NoticeCard(
                         icon = Icons.Outlined.PowerSettingsNew,
                         tint = LocalExtraColors.current.info,
@@ -329,7 +330,7 @@ fun RingManagerScreen() {
                         body = stringResource(R.string.battery_needed_body),
                         actionLabel = stringResource(R.string.action_allow_battery),
                         primary = false,
-                        onAction = { openBatterySettings(context) },
+                        onAction = { batterySetupAttempted = true; openBatterySettings(context) },
                     )
                 } else if (enabled && needsAutostartHint()) {
                     NoticeCard(
