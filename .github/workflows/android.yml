@@ -70,18 +70,22 @@ jobs:
       - name: Build signed release APK and AAB
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
+          test -n "$VERSION"
+          echo "RING_VERSION=$VERSION" >> "$GITHUB_ENV"
           ./gradlew --no-daemon assembleRelease bundleRelease
-          mkdir -p release/1.0.1
-          cp app/build/outputs/apk/release/app-release.apk release/1.0.1/RingManager-1.0.1-release.apk
-          cp app/build/outputs/bundle/release/app-release.aab release/1.0.1/RingManager-1.0.1-release.aab
-          ls -lh release/1.0.1/
+          mkdir -p "release/$VERSION"
+          cp app/build/outputs/apk/release/app-release.apk "release/$VERSION/RingManager-$VERSION-release.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "release/$VERSION/RingManager-$VERSION-release.aab"
+          ls -lh "release/$VERSION/"
 
       - name: Verify release signatures match the existing keystore
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
-          APK=release/1.0.1/RingManager-1.0.1-release.apk
-          AAB=release/1.0.1/RingManager-1.0.1-release.aab
+          APK="release/$RING_VERSION/RingManager-$RING_VERSION-release.apk"
+          AAB="release/$RING_VERSION/RingManager-$RING_VERSION-release.aab"
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee apk-certs.txt
           EXPECTED=$(keytool -exportcert -rfc -keystore "$RING_KEYSTORE_FILE" -storepass "$RING_KEYSTORE_PASSWORD" -alias "$RING_KEY_ALIAS" \
@@ -106,9 +110,9 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: RingManager-1.0.1-signed-release
+          name: RingManager-${{ env.RING_VERSION }}-signed-release
           path: |
-            release/1.0.1/RingManager-1.0.1-release.apk
-            release/1.0.1/RingManager-1.0.1-release.aab
+            release/${{ env.RING_VERSION }}/RingManager-${{ env.RING_VERSION }}-release.apk
+            release/${{ env.RING_VERSION }}/RingManager-${{ env.RING_VERSION }}-release.aab
           if-no-files-found: error
           retention-days: 30
