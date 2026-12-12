@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -23,7 +27,19 @@ jobs:
           java-version: '17'
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-      - name: Build and test
+      - name: Build and test (retry transient repository failures)
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug
+          for attempt in 1 2 3; do
+            echo "Gradle build/test attempt ${attempt}/3"
+            if ./gradlew --no-daemon testDebugUnitTest assembleDebug; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              delay=$((attempt * 20))
+              echo "Build failed; retrying in ${delay}s (transient dependency throttling/network failures may clear)."
+              sleep "${delay}"
+            fi
+          done
+          echo "Build and tests failed after 3 attempts."
+          exit 1
