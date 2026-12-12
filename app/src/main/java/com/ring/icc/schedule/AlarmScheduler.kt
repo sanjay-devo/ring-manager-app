@@ -31,13 +31,19 @@ object AlarmScheduler {
         val settings = store.load()
         cancelAll(context)
         if (!settings.enabled) return
-        if (settings.silentMinutes != settings.ringMinutes) {
-            set(context, ACTION_SILENT, REQ_SILENT, ScheduleMath.nextTriggerMillis(settings.silentMinutes, nowMillis))
-            set(context, ACTION_RING, REQ_RING, ScheduleMath.nextTriggerMillis(settings.ringMinutes, nowMillis))
-        }
-        val zoneNow = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(nowMillis), ZoneId.systemDefault())
-        RuleScheduleMath.nextTransition(RuleStore(context).all(), zoneNow)?.let {
-            set(context, ACTION_RULE_TRANSITION, REQ_RULE, it.toInstant().toEpochMilli())
+        val rules = RuleStore(context).all()
+        if (rules.isEmpty()) {
+            if (settings.silentMinutes != settings.ringMinutes) {
+                set(context, ACTION_SILENT, REQ_SILENT, ScheduleMath.nextTriggerMillis(settings.silentMinutes, nowMillis))
+                set(context, ACTION_RING, REQ_RING, ScheduleMath.nextTriggerMillis(settings.ringMinutes, nowMillis))
+            }
+        } else {
+            // Configured custom rules replace the legacy daily window completely.
+            // If every custom rule is disabled, the phone stays in Ring mode.
+            val zoneNow = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(nowMillis), ZoneId.systemDefault())
+            RuleScheduleMath.nextTransition(rules.filter { it.enabled }, zoneNow)?.let {
+                set(context, ACTION_RULE_TRANSITION, REQ_RULE, it.toInstant().toEpochMilli())
+            }
         }
     }
 
@@ -50,8 +56,13 @@ object AlarmScheduler {
         val store = ScheduleStore(context)
         val s = store.load()
         if (!s.enabled) return
-        val shouldBeSilent = (s.silentMinutes != s.ringMinutes && ScheduleMath.isInSilentWindow(s.silentMinutes, s.ringMinutes, ScheduleMath.minutesOf(now))) ||
-            RuleScheduleMath.isSilent(RuleStore(context).all(), now)
+        val rules = RuleStore(context).all()
+        val shouldBeSilent = if (rules.isNotEmpty()) {
+            RuleScheduleMath.isSilent(rules.filter { it.enabled }, now)
+        } else {
+            s.silentMinutes != s.ringMinutes &&
+                ScheduleMath.isInSilentWindow(s.silentMinutes, s.ringMinutes, ScheduleMath.minutesOf(now))
+        }
         val expected = if (shouldBeSilent) AppliedMode.SILENT else AppliedMode.RING
         if (store.lastApplied != expected) {
             if (shouldBeSilent) RingerController.applySilent(context) else RingerController.applyRing(context)
