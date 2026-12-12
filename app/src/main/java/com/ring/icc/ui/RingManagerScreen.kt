@@ -129,6 +129,9 @@ fun RingManagerScreen() {
     var picker by rememberSaveable { mutableStateOf<PickerTarget?>(null) }
     var showDndDialog by rememberSaveable { mutableStateOf(false) }
     var enableWhenGranted by rememberSaveable { mutableStateOf(false) }
+    val autostartPrefs = remember { context.getSharedPreferences("ring_manager_ui", Context.MODE_PRIVATE) }
+    var autostartHintDismissed by remember { mutableStateOf(autostartPrefs.getBoolean("autostart_hint_dismissed", false)) }
+    var autostartSettingsPending by rememberSaveable { mutableStateOf(false) }
 
     val is24h = DateFormat.is24HourFormat(context)
     fun fmt(minutes: Int) = formatTime(minutes, is24h)
@@ -166,6 +169,11 @@ fun RingManagerScreen() {
     // Re-check permissions every time the user returns from Settings.
     LifecycleResumeEffect(Unit) {
         refreshSystemState()
+        if (autostartSettingsPending) {
+            autostartPrefs.edit().putBoolean("autostart_hint_dismissed", true).apply()
+            autostartHintDismissed = true
+            autostartSettingsPending = false
+        }
         if (enableWhenGranted && hasDnd) {
             enableWhenGranted = false
             turnOn()
@@ -332,7 +340,7 @@ fun RingManagerScreen() {
                         primary = false,
                         onAction = { batterySetupAttempted = true; openBatterySettings(context) },
                     )
-                } else if (enabled && needsAutostartHint()) {
+                } else if (enabled && needsAutostartHint() && !autostartHintDismissed) {
                     NoticeCard(
                         icon = Icons.Outlined.PowerSettingsNew,
                         tint = LocalExtraColors.current.info,
@@ -340,7 +348,7 @@ fun RingManagerScreen() {
                         body = stringResource(R.string.autostart_body),
                         actionLabel = stringResource(R.string.action_app_settings),
                         primary = false,
-                        onAction = { openAutostartSettings(context) },
+                        onAction = { autostartSettingsPending = true; openAutostartSettings(context) },
                     )
                 } else if (lastError == RingerController.ERROR_NO_ACCESS && hasDnd) {
                     store.lastError = null
@@ -734,4 +742,12 @@ private fun safeStart(context: Context, intent: Intent): Boolean = try {
     false
 } catch (_: SecurityException) {
     false
+}
+
+
+private fun openAppSettings(context: Context) {
+    safeStart(
+        context,
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+    )
 }
