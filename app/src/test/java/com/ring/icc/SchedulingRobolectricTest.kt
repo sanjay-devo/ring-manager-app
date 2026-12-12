@@ -8,6 +8,7 @@ import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import com.ring.icc.data.AppliedMode
 import com.ring.icc.data.ScheduleStore
+import com.ring.icc.data.RuleStore
 import com.ring.icc.schedule.AlarmScheduler
 import com.ring.icc.schedule.RingerController
 import com.ring.icc.schedule.ScheduleAlarmReceiver
@@ -44,6 +45,7 @@ class SchedulingRobolectricTest {
         nm = context.getSystemService(NotificationManager::class.java)
         am = context.getSystemService(AlarmManager::class.java)
         store = ScheduleStore(context)
+        RuleStore(context).save(emptyList())
         shadowOf(nm).setNotificationPolicyAccessGranted(true)
         org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
         audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
