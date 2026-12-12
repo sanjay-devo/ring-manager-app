@@ -33,6 +33,17 @@
             </intent-filter>
         </activity>
 
+        <receiver android:name=".planner.PlannerAlarmReceiver" android:exported="false" />
+        <receiver android:name=".planner.AlarmActionReceiver" android:exported="false" />
+        <receiver android:name=".planner.PlannerBootReceiver" android:enabled="true" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Fires at the scheduled Silent / Ring times. Only our own PendingIntents reach it. -->
         <receiver
             android:name=".schedule.ScheduleAlarmReceiver"
