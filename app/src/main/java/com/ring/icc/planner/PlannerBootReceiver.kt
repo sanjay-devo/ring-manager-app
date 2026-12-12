@@ -7,6 +7,12 @@ import com.ring.icc.data.PlannerDatabase
 
 class PlannerBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        PlannerDatabase(context).alarms().filter { it.enabled }.forEach { PlannerAlarmScheduler.schedule(context,it) }
+        val db = PlannerDatabase(context)
+        db.alarms().filter { it.enabled }.forEach { PlannerAlarmScheduler.schedule(context,it) }
+        db.tasks().filter { !it.completed && it.dueAt != null }.forEach { task ->
+            val due = task.dueAt!!
+            val next = if (task.repeatDaily && due < System.currentTimeMillis()) due + 86_400_000L else due
+            TaskReminderScheduler.schedule(context, task.id, next)
+        }
     }
 }
