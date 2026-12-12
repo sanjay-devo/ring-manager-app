@@ -36,7 +36,8 @@ object RuleScheduleMath {
             val day = calendarDay(date)
             active.filter { day in it.days }.forEach { rule ->
                 candidates += ZonedDateTime.of(date, LocalTime.of(rule.silentMinutes / 60, rule.silentMinutes % 60), now.zone)
-                candidates += ZonedDateTime.of(date, LocalTime.of(rule.ringMinutes / 60, rule.ringMinutes % 60), now.zone)
+                val endDate = if (rule.silentMinutes > rule.ringMinutes) date.plusDays(1) else date
+                candidates += ZonedDateTime.of(endDate, LocalTime.of(rule.ringMinutes / 60, rule.ringMinutes % 60), now.zone)
             }
         }
         return candidates.asSequence().filter { it.isAfter(now) }.sorted().firstOrNull { candidate ->
