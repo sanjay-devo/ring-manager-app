@@ -19,7 +19,9 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -69,27 +71,27 @@ fun RingManagerApp() {
                     ) {
                         PillNavigationItem(
                             selected = tab == MainTab.RING,
-                            label = "Ring",
+                            label = "Home",
                             onClick = { tab = MainTab.RING },
-                            icon = { Icon(Icons.Outlined.Home, contentDescription = "Ring") }
+                            icon = { Icon(Icons.Outlined.Home, contentDescription = "Home") }
                         )
                         PillNavigationItem(
                             selected = tab == MainTab.TASKS,
-                            label = "Tasks",
+                            label = "Search",
                             onClick = { tab = MainTab.TASKS },
-                            icon = { Icon(Icons.Outlined.TaskAlt, contentDescription = "Tasks") }
+                            icon = { Icon(Icons.Outlined.Search, contentDescription = "Search") }
                         )
                         PillNavigationItem(
                             selected = tab == MainTab.ALARM,
-                            label = "Alarm",
+                            label = "Notification",
                             onClick = { tab = MainTab.ALARM },
-                            icon = { Icon(Icons.Outlined.Alarm, contentDescription = "Alarm") }
+                            icon = { Icon(Icons.Outlined.Notifications, contentDescription = "Notification") }
                         )
                         PillNavigationItem(
                             selected = tab == MainTab.PROFILE,
                             label = "Profile",
                             onClick = { tab = MainTab.PROFILE; showRingtonePreferences = false },
-                            icon = { Icon(Icons.Outlined.AccountCircle, contentDescription = "Profile") }
+                            icon = { Icon(Icons.Outlined.PersonOutline, contentDescription = "Profile") }
                         )
                     }
                 }
