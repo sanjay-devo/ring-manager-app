@@ -29,7 +29,7 @@ class PlannerAlarmReceiver : BroadcastReceiver() {
         val nm = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Alarms", NotificationManager.IMPORTANCE_HIGH))
         val open = PendingIntent.getActivity(context, id.toInt(), Intent(context, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val stop = PendingIntent.getBroadcast(context, (id+10000).toInt(), Intent(context, AlarmActionReceiver::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getBroadcast(context, (id+10000).toInt(), Intent(context, AlarmActionReceiver::class.java).setAction(ACTION_STOP).putExtra(EXTRA_ID, id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(alarm.title)
             .setContentText("Alarm is ringing").setContentIntent(open).setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -52,7 +52,7 @@ class PlannerAlarmReceiver : BroadcastReceiver() {
 class AlarmActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if(intent.action==PlannerAlarmReceiver.ACTION_STOP) {
-            context.getSystemService(NotificationManager::class.java).cancelAll()
+            context.getSystemService(NotificationManager::class.java).cancel(intent.getLongExtra(PlannerAlarmReceiver.EXTRA_ID, -1L).toInt())
             (context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).cancel()
         }
     }
