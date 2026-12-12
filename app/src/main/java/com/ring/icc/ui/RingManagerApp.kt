@@ -44,11 +44,12 @@ import java.io.File
 import java.util.Locale
 import java.util.Calendar
 
-private enum class MainTab { RING, TASKS, ALARM }
+private enum class MainTab { RING, TASKS, ALARM, PROFILE }
 
 @Composable
 fun RingManagerApp() {
     var tab by remember { mutableStateOf(MainTab.RING) }
+    var showRingtonePreferences by remember { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -85,6 +86,12 @@ fun RingManagerApp() {
                         onClick = { tab = MainTab.ALARM },
                         icon = { Icon(Icons.Outlined.Alarm, contentDescription = "Alarm") }
                     )
+                    PillNavigationItem(
+                        selected = tab == MainTab.PROFILE,
+                        label = "Profile",
+                        onClick = { tab = MainTab.PROFILE; showRingtonePreferences = false },
+                        icon = { Icon(Icons.Outlined.AccountCircle, contentDescription = "Profile") }
+                    )
                 }
             }
         }
@@ -94,6 +101,13 @@ fun RingManagerApp() {
                 MainTab.RING -> RingManagerScreen()
                 MainTab.TASKS -> TasksScreen()
                 MainTab.ALARM -> AlarmsScreen()
+                MainTab.PROFILE -> {
+                    if (showRingtonePreferences) {
+                        RingtonePreferencesScreen(onBack = { showRingtonePreferences = false })
+                    } else {
+                        ProfileScreen(onOpenRingtone = { showRingtonePreferences = true })
+                    }
+                }
             }
         }
     }
