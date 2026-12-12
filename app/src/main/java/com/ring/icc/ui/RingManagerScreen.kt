@@ -300,7 +300,7 @@ fun RingManagerScreen() {
                     )
                 }
 
-                // Permission and reliability notices, shown only when they need action.
+                // Ask for one setting at a time; returning from Settings refreshes each state.
                 if (!hasDnd) {
                     NoticeCard(
                         icon = Icons.Outlined.DoNotDisturbOn,
@@ -311,11 +311,6 @@ fun RingManagerScreen() {
                         primary = true,
                         onAction = { openDndSettings(context) },
                     )
-                } else if (lastError == RingerController.ERROR_NO_ACCESS) {
-                    // Access is back; the stale error can be cleared.
-                    store.lastError = null
-                    lastError = null
-                }
                 } else if (enabled && !canExact) {
                     NoticeCard(
                         icon = Icons.Outlined.Alarm,
@@ -323,10 +318,9 @@ fun RingManagerScreen() {
                         title = stringResource(R.string.exact_needed_title),
                         body = stringResource(R.string.exact_needed_body),
                         actionLabel = stringResource(R.string.action_allow_alarms),
-                        primary = hasDnd,
+                        primary = true,
                         onAction = { openExactAlarmSettings(context) },
                     )
-                }
                 } else if (enabled && !batteryUnrestricted) {
                     NoticeCard(
                         icon = Icons.Outlined.PowerSettingsNew,
@@ -347,6 +341,9 @@ fun RingManagerScreen() {
                         primary = false,
                         onAction = { openAutostartSettings(context) },
                     )
+                } else if (lastError == RingerController.ERROR_NO_ACCESS && hasDnd) {
+                    store.lastError = null
+                    lastError = null
                 }
             }
         }
