@@ -693,16 +693,16 @@ private fun openAutostartSettings(context: Context) {
             "com.oplus.safecenter/com.oplus.safecenter.startupapp.StartupAppListActivity",
         )
         listOf("vivo", "iqoo").any { manufacturer.contains(it) } -> listOf(
-            "com.iqoo.secure/.safeguard.PurviewTabActivity",
-            "com.vivo.permissionmanager/.activity.BgStartUpManagerActivity",
+            "com.iqoo.secure/com.iqoo.secure.safeguard.PurviewTabActivity",
+            "com.vivo.permissionmanager/com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
         )
         listOf("huawei", "honor").any { manufacturer.contains(it) } -> listOf(
-            "com.huawei.systemmanager/.startupmgr.ui.StartupNormalAppListActivity",
-            "com.huawei.systemmanager/.appcontrol.activity.StartupAppControlActivity",
+            "com.huawei.systemmanager/com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+            "com.huawei.systemmanager/com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity",
         )
         manufacturer.contains("oneplus") -> listOf(
             "com.oplus.safecenter/com.oplus.safecenter.permission.startup.StartupAppListActivity",
-            "com.oneplus.security/.chainlaunch.view.ChainLaunchAppListActivity",
+            "com.oneplus.security/com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity",
         )
         else -> emptyList()
     }
@@ -726,5 +726,7 @@ private fun openAutostartSettings(context: Context) {
 private fun safeStart(context: Context, intent: Intent): Boolean = try {
     context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
 } catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
     false
 }
