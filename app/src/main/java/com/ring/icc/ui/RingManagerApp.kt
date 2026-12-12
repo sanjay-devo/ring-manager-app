@@ -137,57 +137,80 @@ private fun PillNavigationItem(
 
 @Composable
 private fun TasksScreen() {
-    val context= LocalContext.current
-    val db= remember { PlannerDatabase(context) }
+    val context = LocalContext.current
+    val db = remember { PlannerDatabase(context) }
     var tasks by remember { mutableStateOf(db.tasks()) }
     var showAdd by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var dueAt by remember { mutableStateOf<Long?>(null) }
+    var reminderError by remember { mutableStateOf(false) }
+    val dateTimeFormat = remember { java.text.SimpleDateFormat("EEE, d MMM · h:mm a", Locale.getDefault()) }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Tasks",style=MaterialTheme.typography.headlineMedium)
-                Text("${tasks.count{!it.completed}} remaining",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Tasks", style = MaterialTheme.typography.headlineMedium)
+                Text("${tasks.count { !it.completed }} remaining", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Button(onClick={title="";notes="";dueAt=null;showAdd=true},shape=CircleShape){Text("Add task")}
+            Button(onClick = { title = ""; notes = ""; dueAt = null; reminderError = false; showAdd = true }, shape = CircleShape) { Text("Add task") }
         }
         Spacer(Modifier.height(16.dp))
-        if(tasks.isEmpty()) {
-            Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) { Text("No tasks yet. Add your first task.") }
-        } else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            items(tasks,key={it.id}) { task ->
+        if (tasks.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No tasks yet. Add your first task.") }
+        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(tasks, key = { it.id }) { task ->
                 Card(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Checkbox(checked=task.completed,onCheckedChange={checked->db.saveTask(task.copy(completed=checked));if(checked) TaskReminderScheduler.cancel(context,task.id) else if(task.dueAt!=null) TaskReminderScheduler.schedule(context,task.id,task.dueAt)})
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = task.completed, onCheckedChange = { checked ->
+                            db.saveTask(task.copy(completed = checked))
+                            if (checked) TaskReminderScheduler.cancel(context, task.id) else if (task.dueAt != null && task.dueAt > System.currentTimeMillis()) TaskReminderScheduler.schedule(context, task.id, task.dueAt)
+                            tasks = db.tasks()
+                        })
                         Column(Modifier.weight(1f)) {
-                            Text(task.title,style=MaterialTheme.typography.titleMedium)
-                            if(task.notes.isNotBlank()) Text(task.notes,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(task.title, style = MaterialTheme.typography.titleMedium)
+                            if (task.notes.isNotBlank()) Text(task.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (task.dueAt != null) {
+                                Spacer(Modifier.height(4.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Outlined.Alarm, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Reminder · " + dateTimeFormat.format(java.util.Date(task.dueAt)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
                         }
-                        TextButton(onClick={TaskReminderScheduler.cancel(context,task.id);db.deleteTask(task.id);tasks=db.tasks()}) { Text("Delete") }
+                        TextButton(onClick = { TaskReminderScheduler.cancel(context, task.id); db.deleteTask(task.id); tasks = db.tasks() }) { Text("Delete") }
                     }
                 }
             }
         }
     }
-    if(showAdd) AlertDialog(
-        onDismissRequest={showAdd=false},
-        title={Text("New task")},
-        text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(value=title,onValueChange={title=it},label={Text("Task title")},singleLine=true)
-            OutlinedTextField(value=notes,onValueChange={notes=it},label={Text("Notes")})
-            OutlinedButton(onClick={
-                val now=Calendar.getInstance()
-                DatePickerDialog(context,{_,year,month,day->
-                    TimePickerDialog(context,{_,h,m->
-                        val selected=Calendar.getInstance().apply { set(year,month,day,h,m,0);set(Calendar.MILLISECOND,0) }
-                        dueAt=selected.timeInMillis
-                    },9,0,false).show()
-                },now.get(Calendar.YEAR),now.get(Calendar.MONTH),now.get(Calendar.DAY_OF_MONTH)).show()
-            },modifier=Modifier.fillMaxWidth()){Text(if(dueAt==null) "Add reminder" else "Reminder set") }
-        }},
-        confirmButton={TextButton(enabled=title.isNotBlank(),onClick={val taskId=db.saveTask(PlannerTask(title=title.trim(),notes=notes.trim(),dueAt=dueAt));if(dueAt!=null) TaskReminderScheduler.schedule(context,taskId,dueAt!!);tasks=db.tasks();showAdd=false}){Text("Save")}},
-        dismissButton={TextButton(onClick={showAdd=false}){Text("Cancel")}}
+    if (showAdd) AlertDialog(
+        onDismissRequest = { showAdd = false },
+        title = { Text("New task") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Task title") }, singleLine = true)
+            OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") })
+            OutlinedButton(onClick = {
+                val now = Calendar.getInstance()
+                val initial = (Calendar.getInstance().apply { add(Calendar.HOUR_OF_DAY, 1); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) })
+                DatePickerDialog(context, { _, year, month, day ->
+                    TimePickerDialog(context, { _, hour, minute ->
+                        val selected = Calendar.getInstance().apply { set(year, month, day, hour, minute, 0); set(Calendar.MILLISECOND, 0) }
+                        if (selected.timeInMillis > System.currentTimeMillis()) { dueAt = selected.timeInMillis; reminderError = false } else { dueAt = null; reminderError = true }
+                    }, initial.get(Calendar.HOUR_OF_DAY), initial.get(Calendar.MINUTE), false).show()
+                }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).apply { datePicker.minDate = System.currentTimeMillis() }.show()
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (dueAt == null) "Add reminder" else "Reminder · " + dateTimeFormat.format(java.util.Date(dueAt!!)))
+            }
+            if (reminderError) Text("Choose a future date and time.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (dueAt != null) TextButton(onClick = { dueAt = null; reminderError = false }) { Text("Remove reminder") }
+        } },
+        confirmButton = { TextButton(enabled = title.isNotBlank(), onClick = {
+            val taskId = db.saveTask(PlannerTask(title = title.trim(), notes = notes.trim(), dueAt = dueAt))
+            if (dueAt != null) TaskReminderScheduler.schedule(context, taskId, dueAt!!)
+            tasks = db.tasks(); showAdd = false
+        }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
     )
 }
 
