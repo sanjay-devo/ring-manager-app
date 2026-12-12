@@ -16,12 +16,12 @@ import com.ring.icc.schedule.SystemEventReceiver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
 import java.time.ZoneId
@@ -52,6 +52,10 @@ class SchedulingRobolectricTest {
         audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
         store.setSilentMinutes(10 * 60)
         store.setRingMinutes(16 * 60 + 45)
+    }
+
+    @After fun tearDown() {
+        ScheduleAlarmReceiver.clock = { ZonedDateTime.now(ZoneId.systemDefault()) }
     }
 
     private fun at(h: Int, m: Int) = ZonedDateTime.of(2026, 12, 12, h, m, 0, 0, ist)
@@ -90,13 +94,13 @@ class SchedulingRobolectricTest {
     @Test fun alarmReceiverSilencesAndBooksNextDay() {
         store.setEnabled(true)
         // Receiver evaluates the real schedule against the device clock; pin it to each alarm time.
-        ShadowSystemClock.setCurrentTimeMillis(at(10, 0).toInstant().toEpochMilli())
+        ScheduleAlarmReceiver.clock = { at(10, 0) }
         ScheduleAlarmReceiver().onReceive(context, Intent(AlarmScheduler.ACTION_SILENT))
         assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
         assertEquals(AppliedMode.SILENT, store.lastApplied)
         assertEquals(2, shadowOf(am).scheduledAlarms.size)
 
-        ShadowSystemClock.setCurrentTimeMillis(at(16, 45).toInstant().toEpochMilli())
+        ScheduleAlarmReceiver.clock = { at(16, 45) }
         ScheduleAlarmReceiver().onReceive(context, Intent(AlarmScheduler.ACTION_RING))
         assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
         assertEquals(AppliedMode.RING, store.lastApplied)

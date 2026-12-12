@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.ring.icc.data.ScheduleStore
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /** Runs at the scheduled time: changes the ringer, then books the next day's alarm. */
 class ScheduleAlarmReceiver : BroadcastReceiver() {
@@ -13,6 +15,11 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
             return
         }
         // Re-evaluate every active window; another overlapping rule may still require Silent.
-        AlarmScheduler.syncNow(context)
+        AlarmScheduler.syncNow(context, clock())
+    }
+
+    companion object {
+        /** Source of "now" for the receiver; tests pin it for deterministic results. */
+        internal var clock: () -> ZonedDateTime = { ZonedDateTime.now(ZoneId.systemDefault()) }
     }
 }
