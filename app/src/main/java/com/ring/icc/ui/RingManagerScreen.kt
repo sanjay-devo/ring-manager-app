@@ -502,7 +502,7 @@ private fun RuleEditorDialog(
     var ring by remember(initial?.id) { mutableIntStateOf(initial?.ringMinutes ?: 14 * 60) }
     var days by remember(initial?.id) { mutableStateOf(initial?.days ?: (1..7).toSet()) }
     var enabled by remember(initial?.id) { mutableStateOf(initial?.enabled ?: true) }
-    var timeTarget by remember { mutableStateOf(false) }
+    var timeTarget by remember { mutableStateOf<Int?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Add rule" else "Edit rule") },
@@ -511,11 +511,11 @@ private fun RuleEditorDialog(
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Rule name") }, singleLine = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Silent start", modifier = Modifier.weight(1f))
-                    TextButton(onClick = { timeTarget = false }) { Text(formatTime(silent, is24h)) }
+                    TextButton(onClick = { timeTarget = 0 }) { Text(formatTime(silent, is24h)) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Ring restore", modifier = Modifier.weight(1f))
-                    TextButton(onClick = { timeTarget = true }) { Text(formatTime(ring, is24h)) }
+                    TextButton(onClick = { timeTarget = 1 }) { Text(formatTime(ring, is24h)) }
                 }
                 Text("Repeat on", style = MaterialTheme.typography.labelLarge)
                 val labels = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
@@ -550,8 +550,15 @@ private fun RuleEditorDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
-    if (timeTarget || (!timeTarget && false)) {
-        TimePickerDialog("Ring restore", ring, is24h, { timeTarget = false }) { ring = it }
+    timeTarget?.let { target ->
+        val isRing = target == 1
+        TimePickerDialog(
+            title = if (isRing) "Ring restore" else "Silent start",
+            initialMinutes = if (isRing) ring else silent,
+            is24h = is24h,
+            onDismiss = { timeTarget = null },
+            onConfirm = { value -> if (isRing) ring = value else silent = value; timeTarget = null },
+        )
     }
 }
 
