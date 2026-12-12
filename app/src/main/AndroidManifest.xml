@@ -10,6 +10,8 @@
     <!-- Ask the user to exempt Ring Manager from battery optimization when needed. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
         tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Re-create schedules after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -30,6 +32,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver android:name=".planner.PlannerAlarmReceiver" android:exported="false" />
+        <receiver android:name=".planner.TaskReminderReceiver" android:exported="false" />
+        <receiver android:name=".planner.AlarmActionReceiver" android:exported="false" />
+        <receiver android:name=".planner.PlannerBootReceiver" android:enabled="true" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Fires at the scheduled Silent / Ring times. Only our own PendingIntents reach it. -->
         <receiver
