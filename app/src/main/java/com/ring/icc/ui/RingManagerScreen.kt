@@ -731,3 +731,11 @@ private fun safeStart(context: Context, intent: Intent): Boolean = try {
 } catch (_: SecurityException) {
     false
 }
+
+
+private fun openAppSettings(context: Context) {
+    safeStart(
+        context,
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+    )
+}
