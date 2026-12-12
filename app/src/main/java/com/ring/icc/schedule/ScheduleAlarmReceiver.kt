@@ -12,10 +12,7 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
             AlarmScheduler.cancelAll(context)
             return
         }
-        when (intent.action) {
-            AlarmScheduler.ACTION_SILENT -> RingerController.applySilent(context)
-            AlarmScheduler.ACTION_RING -> RingerController.applyRing(context)
-        }
-        AlarmScheduler.reschedule(context)
+        // Re-evaluate every active window; another overlapping rule may still require Silent.
+        AlarmScheduler.syncNow(context)
     }
 }
