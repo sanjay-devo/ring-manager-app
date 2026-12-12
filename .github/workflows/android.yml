@@ -86,7 +86,7 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee apk-certs.txt
           EXPECTED=$(keytool -exportcert -rfc -keystore "$RING_KEYSTORE_FILE" -storepass "$RING_KEYSTORE_PASSWORD" -alias "$RING_KEY_ALIAS" \
             | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')
-          ACTUAL=$(grep -m1 'Signer #1 certificate SHA-256 digest' apk-certs.txt | awk '{print $NF}')
+          ACTUAL=$(grep -m1 -E 'Signer( #1)?: certificate SHA-256 digest|Signer #1 certificate SHA-256 digest' apk-certs.txt | awk '{print $NF}')
           echo "Keystore certificate SHA-256: $EXPECTED"
           echo "APK signer certificate SHA-256: $ACTUAL"
           test -n "$EXPECTED"
