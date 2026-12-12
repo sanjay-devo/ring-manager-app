@@ -3,16 +3,24 @@ package com.ring.icc.planner
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.ring.icc.data.PlannerDatabase
 
+/**
+ * Re-arms alarms and task reminders after reboot, app update, clock/time-zone change and when the exact-alarm
+ * permission changes. On boot it also posts "Missed alarm" for alarms that passed while the phone was off.
+ */
 class PlannerBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val db = PlannerDatabase(context)
-        db.alarms().filter { it.enabled }.forEach { PlannerAlarmScheduler.schedule(context,it) }
-        db.tasks().filter { !it.completed && it.dueAt != null }.forEach { task ->
-            val due = task.dueAt!!
-            val next = if (task.repeatDaily && due < System.currentTimeMillis()) due + 86_400_000L else due
-            TaskReminderScheduler.schedule(context, task.id, next)
-        }
+        val action = intent.action ?: return
+        val boot = action in BOOT_ACTIONS
+        val timeChanged = action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED
+        runAsync { PlannerRepository.get(context).rescheduleAll(boot = boot, timeChanged = timeChanged) }
+    }
+
+    private companion object {
+        val BOOT_ACTIONS = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            "android.intent.action.QUICKBOOT_POWERON",
+            "com.htc.intent.action.QUICKBOOT_POWERON",
+        )
     }
 }

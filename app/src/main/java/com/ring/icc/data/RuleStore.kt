@@ -5,13 +5,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** A recurring daily silent window. Days use java.util.Calendar values (Sunday=1 ... Saturday=7). */
+/**
+ * A custom rule: a window that repeats every day in which the phone Rings, overriding the daily
+ * Silent schedule (e.g. Lunch 1:40 pm to 2:10 pm). [startMinutes] may be after [endMinutes] for a
+ * window that crosses midnight.
+ */
 data class SilentRule(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
-    val silentMinutes: Int,
-    val ringMinutes: Int,
-    val days: Set<Int> = (1..7).toSet(),
+    val startMinutes: Int,
+    val endMinutes: Int,
     val enabled: Boolean = true,
 )
 
@@ -25,17 +28,16 @@ class RuleStore(context: Context) {
             buildList {
                 for (i in 0 until json.length()) {
                     val item = json.getJSONObject(i)
-                    val daysJson = item.optJSONArray("days") ?: JSONArray()
-                    val days = buildSet { for (j in 0 until daysJson.length()) add(daysJson.getInt(j)) }
                     val rule = SilentRule(
                         id = item.optString("id", UUID.randomUUID().toString()),
                         name = item.optString("name", "Custom rule"),
-                        silentMinutes = item.optInt("silent", 600).coerceIn(0, 1439),
-                        ringMinutes = item.optInt("ring", 645).coerceIn(0, 1439),
-                        days = days.filter { it in 1..7 }.toSet(),
+                        // Stored keys keep their pre-1.0.6 names so saved rules survive the upgrade;
+                        // any old "days" value is ignored because every rule now repeats daily.
+                        startMinutes = item.optInt("silent", 600).coerceIn(0, 1439),
+                        endMinutes = item.optInt("ring", 645).coerceIn(0, 1439),
                         enabled = item.optBoolean("enabled", true),
                     )
-                    if (rule.name.isNotBlank() && rule.days.isNotEmpty() && rule.silentMinutes != rule.ringMinutes) add(rule)
+                    if (rule.name.isNotBlank() && rule.startMinutes != rule.endMinutes) add(rule)
                 }
             }
         }.getOrDefault(emptyList())
@@ -44,11 +46,9 @@ class RuleStore(context: Context) {
     fun save(rules: List<SilentRule>) {
         val json = JSONArray()
         rules.forEach { rule ->
-            val days = JSONArray()
-            rule.days.sorted().forEach(days::put)
             json.put(JSONObject().put("id", rule.id).put("name", rule.name)
-                .put("silent", rule.silentMinutes).put("ring", rule.ringMinutes)
-                .put("days", days).put("enabled", rule.enabled))
+                .put("silent", rule.startMinutes).put("ring", rule.endMinutes)
+                .put("enabled", rule.enabled))
         }
         prefs.edit().putString(KEY_RULES, json.toString()).apply()
     }

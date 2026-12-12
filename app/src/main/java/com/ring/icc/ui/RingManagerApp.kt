@@ -1,9 +1,9 @@
 package com.ring.icc.ui
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -11,38 +11,50 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Alarm
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ring.icc.data.PlannerAlarm
-import com.ring.icc.data.PlannerDatabase
-import com.ring.icc.data.PlannerTask
-import com.ring.icc.planner.PlannerAlarmScheduler
-import com.ring.icc.planner.TaskReminderScheduler
-import java.io.File
-import java.util.Locale
-import java.util.Calendar
+import androidx.core.util.Consumer
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ring.icc.R
+import com.ring.icc.planner.AlarmMath
+import com.ring.icc.planner.PlannerNavigation
+import com.ring.icc.planner.PlannerSettings
+import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 private enum class MainTab { RING, TASKS, ALARM, PROFILE }
 
@@ -50,6 +62,23 @@ private enum class MainTab { RING, TASKS, ALARM, PROFILE }
 fun RingManagerApp() {
     var tab by remember { mutableStateOf(MainTab.RING) }
     var showRingtonePreferences by remember { mutableStateOf(false) }
+    var openTaskId by remember { mutableStateOf<Long?>(null) }
+    val activity = LocalContext.current as? ComponentActivity
+    DisposableEffect(activity) {
+        PlannerNavigation.handle(activity?.intent)
+        val listener = Consumer<Intent> { PlannerNavigation.handle(it) }
+        activity?.addOnNewIntentListener(listener)
+        onDispose { activity?.removeOnNewIntentListener(listener) }
+    }
+    val navRequest by PlannerNavigation.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(navRequest) {
+        val request = navRequest ?: return@LaunchedEffect
+        when (request.tab) {
+            PlannerNavigation.TAB_ALARM -> tab = MainTab.ALARM
+            PlannerNavigation.TAB_TASKS -> { tab = MainTab.TASKS; openTaskId = request.taskId }
+        }
+        PlannerNavigation.consume()
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -99,7 +128,7 @@ fun RingManagerApp() {
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
                 MainTab.RING -> RingManagerScreen()
-                MainTab.TASKS -> TasksScreen()
+                MainTab.TASKS -> TasksScreen(openTaskId = openTaskId, onOpenTaskHandled = { openTaskId = null })
                 MainTab.ALARM -> AlarmsScreen()
                 MainTab.PROFILE -> {
                     if (showRingtonePreferences) {
@@ -162,185 +191,120 @@ private fun PillNavigationItem(
 }
 
 @Composable
-private fun TasksScreen() {
+private fun ProfileScreen(onOpenRingtone: () -> Unit, vm: ProfileViewModel = viewModel()) {
     val context = LocalContext.current
-    val db = remember { PlannerDatabase(context) }
-    var tasks by remember { mutableStateOf(db.tasks()) }
-    var showAdd by remember { mutableStateOf(false) }
-    var title by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
-    var dueAt by remember { mutableStateOf<Long?>(null) }
-    var reminderError by remember { mutableStateOf(false) }
-    val dateTimeFormat = remember { java.text.SimpleDateFormat("EEE, d MMM · h:mm a", Locale.getDefault()) }
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Tasks", style = MaterialTheme.typography.headlineMedium)
-                Text("${tasks.count { !it.completed }} remaining", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Button(onClick = { title = ""; notes = ""; dueAt = null; reminderError = false; showAdd = true }, shape = CircleShape) { Text("Add task") }
+    val settings = remember { PlannerSettings(context) }
+    val snooze by vm.snooze.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var pendingImport by remember { mutableStateOf<Uri?>(null) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) vm.export(uri) { ok ->
+            scope.launch { snackbar.showSnackbar(context.getString(if (ok) R.string.backup_exported else R.string.backup_export_failed)) }
         }
-        Spacer(Modifier.height(16.dp))
-        if (tasks.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No tasks yet. Add your first task.") }
-        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(tasks, key = { it.id }) { task ->
-                Card(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = task.completed, onCheckedChange = { checked ->
-                            db.saveTask(task.copy(completed = checked))
-                            if (checked) TaskReminderScheduler.cancel(context, task.id) else if (task.dueAt != null && task.dueAt > System.currentTimeMillis()) TaskReminderScheduler.schedule(context, task.id, task.dueAt)
-                            tasks = db.tasks()
-                        })
-                        Column(Modifier.weight(1f)) {
-                            Text(task.title, style = MaterialTheme.typography.titleMedium)
-                            if (task.notes.isNotBlank()) Text(task.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (task.dueAt != null) {
-                                Spacer(Modifier.height(4.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Outlined.Alarm, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Reminder · " + dateTimeFormat.format(java.util.Date(task.dueAt)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                }
-                            }
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> pendingImport = uri }
+    val toneName = settings.defaultTonePath?.let { settings.defaultToneName.ifBlank { stringResource(R.string.tone_imported) } }
+        ?: stringResource(R.string.tone_default)
+
+    PlannerScreenFrame {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Tokens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(Tokens.SpaceSm),
+        ) {
+            Text(stringResource(R.string.profile_title), style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(top = Tokens.SpaceXl))
+            PlannerSectionTitle(stringResource(R.string.profile_alarms_section))
+            PlannerCard(Modifier.fillMaxWidth()) {
+                PlannerSettingRow(Icons.Outlined.MusicNote, stringResource(R.string.profile_default_sound), toneName, onOpenRingtone)
+                Column(Modifier.padding(horizontal = Tokens.SpaceLg, vertical = Tokens.SpaceSm)) {
+                    Text(stringResource(R.string.profile_default_snooze), style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.profile_default_snooze_desc), style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.inkSecondary)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Tokens.SpaceSm)) {
+                        AlarmMath.SNOOZE_CHOICES.forEach { m ->
+                            PlannerChip(stringResource(R.string.duration_minutes, m), snooze == m, { vm.setDefaultSnooze(m) })
                         }
-                        TextButton(onClick = { TaskReminderScheduler.cancel(context, task.id); db.deleteTask(task.id); tasks = db.tasks() }) { Text("Delete") }
                     }
                 }
             }
-        }
-    }
-    if (showAdd) AlertDialog(
-        onDismissRequest = { showAdd = false },
-        title = { Text("New task") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Task title") }, singleLine = true)
-            OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") })
-            OutlinedButton(onClick = {
-                val now = Calendar.getInstance()
-                val initial = (Calendar.getInstance().apply { add(Calendar.HOUR_OF_DAY, 1); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) })
-                DatePickerDialog(context, { _, year, month, day ->
-                    TimePickerDialog(context, { _, hour, minute ->
-                        val selected = Calendar.getInstance().apply { set(year, month, day, hour, minute, 0); set(Calendar.MILLISECOND, 0) }
-                        if (selected.timeInMillis > System.currentTimeMillis()) { dueAt = selected.timeInMillis; reminderError = false } else { dueAt = null; reminderError = true }
-                    }, initial.get(Calendar.HOUR_OF_DAY), initial.get(Calendar.MINUTE), false).show()
-                }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).apply { datePicker.minDate = System.currentTimeMillis() }.show()
-            }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (dueAt == null) "Add reminder" else "Reminder · " + dateTimeFormat.format(java.util.Date(dueAt!!)))
+            PlannerSectionTitle(stringResource(R.string.reliability_title))
+            PlannerReliabilityCard(showWhenOk = true)
+            PlannerSectionTitle(stringResource(R.string.profile_backup_section))
+            PlannerCard(Modifier.fillMaxWidth()) {
+                PlannerSettingRow(Icons.Outlined.FileDownload, stringResource(R.string.backup_export), stringResource(R.string.backup_export_desc), {
+                    exporter.launch("ring-manager-backup-${LocalDate.now()}.json")
+                })
+                PlannerSettingRow(Icons.Outlined.FileUpload, stringResource(R.string.backup_import), stringResource(R.string.backup_import_desc), {
+                    importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                })
             }
-            if (reminderError) Text("Choose a future date and time.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            if (dueAt != null) TextButton(onClick = { dueAt = null; reminderError = false }) { Text("Remove reminder") }
-        } },
-        confirmButton = { TextButton(enabled = title.isNotBlank(), onClick = {
-            val taskId = db.saveTask(PlannerTask(title = title.trim(), notes = notes.trim(), dueAt = dueAt))
-            if (dueAt != null) TaskReminderScheduler.schedule(context, taskId, dueAt!!)
-            tasks = db.tasks(); showAdd = false
-        }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
-    )
-}
-
-@Composable
-private fun AlarmsScreen() {
-    val context= LocalContext.current
-    val db= remember { PlannerDatabase(context) }
-    var alarms by remember { mutableStateOf(db.alarms()) }
-    var showAdd by remember { mutableStateOf(false) }
-    var title by remember { mutableStateOf("Alarm") }
-    var hour by remember { mutableIntStateOf(7) }
-    var minute by remember { mutableIntStateOf(0) }
-    val ringtonePrefs = remember { context.getSharedPreferences("ringtone_preferences", android.content.Context.MODE_PRIVATE) }
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            Text("Alarm",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.weight(1f))
-            Button(onClick={title="Alarm";hour=7;minute=0;showAdd=true},shape=CircleShape){Text("Add alarm")}
+            Spacer(Modifier.height(112.dp))
         }
-        Spacer(Modifier.height(16.dp))
-        if(alarms.isEmpty()) Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("No alarms set")}
-        else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            items(alarms,key={it.id}) { alarm ->
-                Card(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(String.format(Locale.getDefault(),"%02d:%02d",alarm.hour,alarm.minute),style=MaterialTheme.typography.headlineSmall)
-                            Text(alarm.title,style=MaterialTheme.typography.bodySmall)
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(Tokens.SpaceLg))
+    }
+
+    pendingImport?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text(stringResource(R.string.backup_import_confirm_title)) },
+            text = { Text(stringResource(R.string.backup_import_confirm_body)) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingImport = null
+                    vm.import(uri) { count ->
+                        scope.launch {
+                            snackbar.showSnackbar(
+                                if (count == null) context.getString(R.string.backup_import_failed)
+                                else context.getString(R.string.backup_imported, count)
+                            )
                         }
-                        Switch(checked=alarm.enabled,onCheckedChange={v->
-                            val updated=alarm.copy(enabled=v);db.saveAlarm(updated)
-                            if(v) PlannerAlarmScheduler.schedule(context,updated) else PlannerAlarmScheduler.cancel(context,alarm.id)
-                            alarms=db.alarms()
-                        })
-                        TextButton(onClick={PlannerAlarmScheduler.cancel(context,alarm.id);db.deleteAlarm(alarm.id);alarms=db.alarms()}){Text("Delete")}
                     }
-                }
-            }
-        }
-    }
-    if(showAdd) AlertDialog(
-        onDismissRequest={showAdd=false},
-        title={Text("New alarm")},
-        text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(value=title,onValueChange={title=it},label={Text("Alarm name")},singleLine=true)
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                OutlinedTextField(value=String.format(Locale.getDefault(),"%02d",hour),onValueChange={it.toIntOrNull()?.takeIf{n->n in 0..23}?.let{hour=it}},label={Text("Hour")},modifier=Modifier.weight(1f))
-                Spacer(Modifier.width(8.dp))
-                OutlinedTextField(value=String.format(Locale.getDefault(),"%02d",minute),onValueChange={it.toIntOrNull()?.takeIf{n->n in 0..59}?.let{minute=it}},label={Text("Minute")},modifier=Modifier.weight(1f))
-            }
-
-        }},
-        confirmButton={TextButton(enabled=title.isNotBlank(),onClick={
-            val alarm=PlannerAlarm(title=title.trim(),hour=hour,minute=minute,ringtoneName=ringtonePrefs.getString("name", "Beep Beep") ?: "Beep Beep",ringtonePath=ringtonePrefs.getString("path", null))
-            val id=db.saveAlarm(alarm);PlannerAlarmScheduler.schedule(context,alarm.copy(id=id));alarms=db.alarms();showAdd=false
-        }){Text("Save")}},
-        dismissButton={TextButton(onClick={showAdd=false}){Text("Cancel")}}
-    )
-}
-
-@Composable
-private fun ProfileScreen(onOpenRingtone: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Profile", style = MaterialTheme.typography.headlineMedium)
-        Text("Preferences", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Card(onClick = onOpenRingtone, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.MusicNote, contentDescription = null)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Ringtone", style = MaterialTheme.typography.titleMedium)
-                    Text("Choose the default alarm sound", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, modifier = Modifier.size(20.dp))
-            }
-        }
+                }) { Text(stringResource(R.string.backup_import_action)) }
+            },
+            dismissButton = { TextButton(onClick = { pendingImport = null }) { Text(stringResource(R.string.action_cancel)) } },
+        )
     }
 }
 
 @Composable
-private fun RingtonePreferencesScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("ringtone_preferences", android.content.Context.MODE_PRIVATE) }
-    var ringtoneName by remember { mutableStateOf(prefs.getString("name", "Beep Beep") ?: "Beep Beep") }
+private fun RingtonePreferencesScreen(onBack: () -> Unit, vm: TonesViewModel = viewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    BackHandler(onBack = onBack)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) runCatching {
-            val extension = context.contentResolver.getType(uri)?.substringAfter("/")?.let { ".$it" } ?: ".audio"
-            val target = File(context.filesDir, "default_ringtone_" + System.currentTimeMillis() + extension)
-            context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
-            ringtoneName = target.name
-            prefs.edit().putString("name", ringtoneName).putString("path", Uri.fromFile(target).toString()).apply()
+        if (uri != null) vm.import(uri)
+    }
+    PlannerScreenFrame {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Tokens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(Tokens.SpaceMd),
+        ) {
+            Row(Modifier.padding(top = Tokens.SpaceSm), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.action_back)) }
+                Text(stringResource(R.string.profile_default_sound), style = MaterialTheme.typography.titleLarge)
+            }
+            Text(stringResource(R.string.tone_screen_desc), style = MaterialTheme.typography.bodyMedium, color = LocalExtraColors.current.inkSecondary)
+            PlannerCard(Modifier.fillMaxWidth()) {
+                ToneRow(stringResource(R.string.tone_default), state.selectedPath == null, onSelect = { vm.select(null) }, onDelete = null)
+                state.tones.forEach { tone ->
+                    ToneRow(tone.name, state.selectedPath == tone.path, onSelect = { vm.select(tone) }, onDelete = { vm.delete(tone) })
+                }
+            }
+            PlannerPillButton(stringResource(R.string.tone_import), { picker.launch(arrayOf("audio/*")) }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Add)
+            Text(stringResource(R.string.tone_import_desc), style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.inkSecondary)
+            Spacer(Modifier.height(112.dp))
         }
     }
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-            Text("Ringtone", style = MaterialTheme.typography.headlineMedium)
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Default alarm ringtone", style = MaterialTheme.typography.titleMedium)
-                Text(ringtoneName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = { picker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Import ringtone") }
-                Text("Imported tones are copied into Ring Manager's private storage and used for new alarms.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+}
+
+@Composable
+private fun ToneRow(label: String, selected: Boolean, onSelect: () -> Unit, onDelete: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+            .padding(start = Tokens.SpaceSm, end = Tokens.SpaceXs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(Tokens.SpaceSm))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.tone_delete, label)) }
     }
 }

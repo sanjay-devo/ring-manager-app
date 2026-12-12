@@ -351,7 +351,7 @@ fun RingManagerScreen() {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("Your rules", style = MaterialTheme.typography.titleMedium)
-                            Text(if (rules.size == 1) "1 rule · works with daily times" else "${rules.size} rules · work with daily times", style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.inkSecondary)
+                            Text(if (rules.size == 1) "1 rule · rings over daily Silent" else "${rules.size} rules · ring over daily Silent", style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.inkSecondary)
                         }
                         PillButton("Add rule", primary = true) {
                             editingRule = null
@@ -360,7 +360,7 @@ fun RingManagerScreen() {
                     }
                     if (rules.isEmpty()) {
                         Text(
-                            "Add Lunch, Meeting, Study or any custom silent window.",
+                            "Add Lunch or any time the phone should ring during daily Silent hours.",
                             modifier = Modifier.padding(horizontal = Tokens.SpaceLg, vertical = Tokens.SpaceSm),
                             style = MaterialTheme.typography.bodyMedium,
                             color = LocalExtraColors.current.inkSecondary,
@@ -370,8 +370,8 @@ fun RingManagerScreen() {
                             HorizontalDivider(color = LocalExtraColors.current.border, thickness = 1.dp)
                             RuleItem(
                                 rule = rule,
-                                timeText = "${fmt(rule.silentMinutes)} – ${fmt(rule.ringMinutes)}" +
-                                    if (rule.silentMinutes > rule.ringMinutes) " (next day)" else "",
+                                timeText = "${fmt(rule.startMinutes)} – ${fmt(rule.endMinutes)}" +
+                                    if (rule.startMinutes > rule.endMinutes) " (next day)" else "",
                                 onOpen = { editingRule = rule; showRuleEditor = true },
                                 onToggle = { checked ->
                                     rules = rules.map { if (it.id == rule.id) it.copy(enabled = checked) else it }
@@ -521,9 +521,8 @@ private fun RuleEditorDialog(
     onSave: (SilentRule) -> Unit,
 ) {
     var name by remember(initial?.id) { mutableStateOf(initial?.name ?: "") }
-    var silent by remember(initial?.id) { mutableIntStateOf(initial?.silentMinutes ?: 13 * 60) }
-    var ring by remember(initial?.id) { mutableIntStateOf(initial?.ringMinutes ?: 14 * 60) }
-    var days by remember(initial?.id) { mutableStateOf(initial?.days ?: (1..7).toSet()) }
+    var silent by remember(initial?.id) { mutableIntStateOf(initial?.startMinutes ?: 13 * 60) }
+    var ring by remember(initial?.id) { mutableIntStateOf(initial?.endMinutes ?: 14 * 60) }
     var enabled by remember(initial?.id) { mutableStateOf(initial?.enabled ?: true) }
     var timeTarget by remember { mutableStateOf<Int?>(null) }
     AlertDialog(
@@ -533,32 +532,30 @@ private fun RuleEditorDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Rule name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Silent start", modifier = Modifier.weight(1f))
+                    Text("Ring starts", modifier = Modifier.weight(1f))
                     TextButton(onClick = { timeTarget = 0 }) { Text(formatTime(silent, is24h)) }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Ring restore", modifier = Modifier.weight(1f))
+                    Text("Ring ends", modifier = Modifier.weight(1f))
                     TextButton(onClick = { timeTarget = 1 }) { Text(formatTime(ring, is24h)) }
                 }
                 Text("Repeat on", style = MaterialTheme.typography.labelLarge)
-                DaySelector(selected = days) { day -> days = if (day in days) days - day else days + day }
-                Text(daysSummary(days), style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.inkSecondary)
+                Text("Phone rings during this time every day, even inside daily Silent hours.", style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.inkSecondary)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Rule enabled", modifier = Modifier.weight(1f))
                     Switch(checked = enabled, onCheckedChange = { enabled = it })
                 }
                 if (silent == ring) Text("Start and restore times must be different.", color = MaterialTheme.colorScheme.error)
-                if (days.isEmpty()) Text("Select at least one day.", color = MaterialTheme.colorScheme.error)
             }
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank() && silent != ring && days.isNotEmpty(),
+                enabled = name.isNotBlank() && silent != ring,
                 onClick = {
                     onSave(SilentRule(
                         id = initial?.id ?: java.util.UUID.randomUUID().toString(),
-                        name = name.trim(), silentMinutes = silent, ringMinutes = ring,
-                        days = days, enabled = enabled,
+                        name = name.trim(), startMinutes = silent, endMinutes = ring,
+                        enabled = enabled,
                     ))
                 },
             ) { Text("Save") }
@@ -568,7 +565,7 @@ private fun RuleEditorDialog(
     timeTarget?.let { target ->
         val isRing = target == 1
         TimePickerDialog(
-            title = if (isRing) "Ring restore" else "Silent start",
+            title = if (isRing) "Ring ends" else "Ring starts",
             initialMinutes = if (isRing) ring else silent,
             is24h = is24h,
             onDismiss = { timeTarget = null },
@@ -637,7 +634,7 @@ private fun RuleItem(
                 Text(rule.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(timeText, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    daysSummary(rule.days),
+                    "Rings · every day",
                     style = MaterialTheme.typography.bodySmall,
                     color = LocalExtraColors.current.inkSecondary,
                 )

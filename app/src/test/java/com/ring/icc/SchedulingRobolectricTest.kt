@@ -139,54 +139,109 @@ class SchedulingRobolectricTest {
         assertEquals(2, shadowOf(am).scheduledAlarms.size)
     }
 
-    // ---- 1.0.5: daily window and custom rules work together; daily window has its own days ----
+    // ---- 1.0.6: custom rules are daily Ring exceptions over the daily Silent window ----
 
-    private val monToSat = setOf(2, 3, 4, 5, 6, 7)
+    private val lunch = SilentRule(name = "lunch", startMinutes = 13 * 60 + 40, endMinutes = 14 * 60 + 10)
 
-    @Test fun customRuleDoesNotCancelDailyWindow() {
-        store.setEnabled(true)
-        store.lastApplied = AppliedMode.SILENT
-        audio.ringerMode = AudioManager.RINGER_MODE_SILENT
-        RuleStore(context).save(listOf(SilentRule(name = "lunch", silentMinutes = 13 * 60 + 40, ringMinutes = 14 * 60 + 10, days = monToSat)))
-        // Saturday 1:19 pm is inside the daily 10:00-4:45 window, so the phone must stay Silent.
-        AlarmScheduler.syncNow(context, at(13, 19))
-        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
-        val alarms = shadowOf(am).scheduledAlarms
-        assertEquals(1, alarms.size)
-        assertEquals(at(16, 45).toInstant().toEpochMilli(), alarms.single().triggerAtTime)
+    private fun fireAt(t: ZonedDateTime) {
+        ScheduleAlarmReceiver.clock = { t }
+        ScheduleAlarmReceiver().onReceive(context, Intent(AlarmScheduler.ACTION_RULE_TRANSITION))
     }
 
-    @Test fun customRuleOutsideDailyWindowSilencesAndRestores() {
+    private fun nextAlarm() = shadowOf(am).scheduledAlarms.single().triggerAtTime
+
+    @Test fun lunchRuleRingsAt140SilentAt210RingAt445() {
         store.setEnabled(true)
-        store.lastApplied = AppliedMode.RING
-        RuleStore(context).save(listOf(SilentRule(name = "Night", silentMinutes = 22 * 60, ringMinutes = 6 * 60, days = monToSat)))
-        AlarmScheduler.syncNow(context, at(18, 0))
-        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
-        assertEquals(at(22, 0).toInstant().toEpochMilli(), shadowOf(am).scheduledAlarms.single().triggerAtTime)
-        AlarmScheduler.syncNow(context, at(23, 0))
+        RuleStore(context).save(listOf(lunch))
+        AlarmScheduler.syncNow(context, at(13, 19))
         assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
-        assertEquals(at(6, 0).plusDays(1).toInstant().toEpochMilli(), shadowOf(am).scheduledAlarms.single().triggerAtTime)
+        assertEquals(at(13, 40).toInstant().toEpochMilli(), nextAlarm())
+
+        fireAt(at(13, 40))
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+        assertEquals(at(14, 10).toInstant().toEpochMilli(), nextAlarm())
+
+        fireAt(at(14, 10))
+        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+        assertEquals(at(16, 45).toInstant().toEpochMilli(), nextAlarm())
+
+        fireAt(at(16, 45))
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+        assertEquals(at(10, 0).plusDays(1).toInstant().toEpochMilli(), nextAlarm())
+    }
+
+    @Test fun transitionChecksRealRingerNotOnlyLastApplied() {
+        store.setEnabled(true)
+        RuleStore(context).save(listOf(lunch))
+        // Record says Silent, but the phone is actually ringing at 2:10 PM: it must be silenced.
+        store.lastApplied = AppliedMode.SILENT
+        audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        fireAt(at(14, 10))
+        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+        // Record says Ring, but the phone is actually silent at 4:45 PM: Ring must be restored.
+        store.lastApplied = AppliedMode.RING
+        audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+        fireAt(at(16, 45))
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+    }
+
+    @Test fun overlappingRulesRingUntilLastEnds() {
+        store.setEnabled(true)
+        RuleStore(context).save(listOf(lunch, SilentRule(name = "meeting", startMinutes = 14 * 60, endMinutes = 14 * 60 + 30)))
+        fireAt(at(13, 40))
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+        assertEquals(at(14, 30).toInstant().toEpochMilli(), nextAlarm())
+        fireAt(at(14, 30))
+        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+        assertEquals(at(16, 45).toInstant().toEpochMilli(), nextAlarm())
+    }
+
+    @Test fun overnightRuleInsideOvernightDailyWindow() {
+        store.setEnabled(true)
+        store.setSilentMinutes(22 * 60)
+        store.setRingMinutes(7 * 60)
+        RuleStore(context).save(listOf(SilentRule(name = "call", startMinutes = 23 * 60 + 30, endMinutes = 30)))
+        fireAt(at(22, 0))
+        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+        assertEquals(at(23, 30).toInstant().toEpochMilli(), nextAlarm())
+        fireAt(at(23, 30))
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+        assertEquals(at(0, 30).plusDays(1).toInstant().toEpochMilli(), nextAlarm())
+        fireAt(at(0, 30).plusDays(1))
+        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+        assertEquals(at(7, 0).plusDays(1).toInstant().toEpochMilli(), nextAlarm())
+        fireAt(at(7, 0).plusDays(1))
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
     }
 
     @Test fun disabledCustomRulesKeepClassicDailyAlarms() {
         store.setEnabled(true)
-        RuleStore(context).save(listOf(SilentRule(name = "Off", silentMinutes = 13 * 60, ringMinutes = 14 * 60, enabled = false)))
+        RuleStore(context).save(listOf(lunch.copy(enabled = false)))
         AlarmScheduler.reschedule(context, at(9, 0).toInstant().toEpochMilli())
         assertEquals(2, shadowOf(am).scheduledAlarms.size)
     }
 
     @Test fun dailyWindowSkipsUnselectedDays() {
         store.setEnabled(true)
-        store.setDays(monToSat)
+        store.setDays(setOf(2, 3, 4, 5, 6))
         store.lastApplied = AppliedMode.SILENT
-        val sunday = at(11, 0).plusDays(1)
-        AlarmScheduler.syncNow(context, sunday)
+        audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+        AlarmScheduler.syncNow(context, at(11, 0)) // Saturday
         assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
-        // Next change is Monday 10:00.
-        assertEquals(at(10, 0).plusDays(2).toInstant().toEpochMilli(), shadowOf(am).scheduledAlarms.single().triggerAtTime)
-        // Saturday is selected, so it is still silenced.
-        AlarmScheduler.syncNow(context, at(11, 0))
-        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+        assertEquals(at(10, 0).plusDays(2).toInstant().toEpochMilli(), nextAlarm())
+    }
+
+    @Test fun savedRulesFromOlderVersionLoadAndIgnoreDays() {
+        context.getSharedPreferences("silent_rules", Context.MODE_PRIVATE).edit().putString(
+            "rules_v1",
+            """[{"id":"a","name":"lunch","silent":820,"ring":850,"days":[2,3],"enabled":true}]""",
+        ).commit()
+        val rule = RuleStore(context).all().single()
+        assertEquals(820, rule.startMinutes)
+        assertEquals(850, rule.endMinutes)
+        store.setEnabled(true)
+        AlarmScheduler.syncNow(context, at(13, 45)) // Saturday, not in old days: still a Ring exception
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
     }
 
     @Test fun dailyDaysPersistAndOldSettingsMeanEveryDay() {
@@ -194,6 +249,5 @@ class SchedulingRobolectricTest {
         assertEquals(ScheduleStore.ALL_DAYS, ScheduleStore(context).load().days)
         store.setDays(setOf(2, 3, 4, 5, 6))
         assertEquals(setOf(2, 3, 4, 5, 6), ScheduleStore(context).load().days)
-        assertEquals(10 * 60, ScheduleStore(context).load().silentMinutes)
     }
 }

@@ -14,6 +14,12 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Re-create schedules after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Planner alarms: ring in a foreground service, keep the CPU awake while ringing,
+         and show the ringing alarm over the lock screen. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
         android:allowBackup="true"
@@ -33,15 +39,37 @@
             </intent-filter>
         </activity>
 
+        <!-- Full-screen ringing alarm (lock screen). Separate task so it never drags the main UI along. -->
+        <activity
+            android:name=".planner.AlarmActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.ring.icc.alarm"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            tools:targetApi="27" />
+
+        <!-- Plays a ringing alarm (looping alarm-usage audio + vibration). -->
+        <service
+            android:name=".planner.AlarmRingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <receiver android:name=".planner.PlannerAlarmReceiver" android:exported="false" />
         <receiver android:name=".planner.TaskReminderReceiver" android:exported="false" />
+        <receiver android:name=".planner.TaskActionReceiver" android:exported="false" />
         <receiver android:name=".planner.AlarmActionReceiver" android:exported="false" />
         <receiver android:name=".planner.PlannerBootReceiver" android:enabled="true" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 
