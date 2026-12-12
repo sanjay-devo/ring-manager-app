@@ -31,7 +31,7 @@ class PlannerAlarmReceiver : BroadcastReceiver() {
         val open = PendingIntent.getActivity(context, id.toInt(), Intent(context, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getBroadcast(context, (id+10000).toInt(), Intent(context, AlarmActionReceiver::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground).setContentTitle(alarm.title)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(alarm.title)
             .setContentText("Alarm is ringing").setContentIntent(open).setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX).setOngoing(true).addAction(0, "Dismiss", stop).build()
         nm.notify(id.toInt(), notification)
