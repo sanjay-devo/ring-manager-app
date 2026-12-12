@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,12 +44,11 @@ import java.io.File
 import java.util.Locale
 import java.util.Calendar
 
-private enum class MainTab { RING, TASKS, ALARM, PROFILE }
+private enum class MainTab { RING, TASKS, ALARM }
 
 @Composable
 fun RingManagerApp() {
     var tab by remember { mutableStateOf(MainTab.RING) }
-    var showRingtonePreferences by remember { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -87,12 +85,6 @@ fun RingManagerApp() {
                         onClick = { tab = MainTab.ALARM },
                         icon = { Icon(Icons.Outlined.Alarm, contentDescription = "Alarm") }
                     )
-                    PillNavigationItem(
-                        selected = tab == MainTab.PROFILE,
-                        label = "Profile",
-                        onClick = { tab = MainTab.PROFILE; showRingtonePreferences = false },
-                        icon = { Icon(Icons.Outlined.PersonOutline, contentDescription = "Profile") }
-                    )
                 }
             }
         }
@@ -102,7 +94,6 @@ fun RingManagerApp() {
                 MainTab.RING -> RingManagerScreen()
                 MainTab.TASKS -> TasksScreen()
                 MainTab.ALARM -> AlarmsScreen()
-                MainTab.PROFILE -> if (showRingtonePreferences) RingtonePreferencesScreen(onBack = { showRingtonePreferences = false }) else ProfileScreen(onOpenRingtone = { showRingtonePreferences = true })
             }
         }
     }
