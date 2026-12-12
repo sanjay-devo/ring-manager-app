@@ -6,31 +6,32 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ring.icc.data.PlannerAlarm
 import com.ring.icc.data.PlannerDatabase
 import com.ring.icc.data.PlannerTask
 import com.ring.icc.planner.PlannerAlarmScheduler
 import com.ring.icc.planner.TaskReminderScheduler
-import kotlinx.coroutines.launch
 import java.io.File
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.Calendar
 
@@ -40,19 +41,84 @@ private enum class MainTab { RING, TASKS, ALARM }
 fun RingManagerApp() {
     var tab by remember { mutableStateOf(MainTab.RING) }
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(selected=tab==MainTab.RING,onClick={tab=MainTab.RING},icon={Icon(Icons.Outlined.Home,null)},label={Text("Ring")})
-                NavigationBarItem(selected=tab==MainTab.TASKS,onClick={tab=MainTab.TASKS},icon={Icon(Icons.Outlined.TaskAlt,null)},label={Text("Tasks")})
-                NavigationBarItem(selected=tab==MainTab.ALARM,onClick={tab=MainTab.ALARM},icon={Icon(Icons.Outlined.Alarm,null)},label={Text("Alarm")})
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .navigationBarsPadding(),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(30.dp)
+            ) {
+                Surface(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                    color = Color.White,
+                    shape = RoundedCornerShape(22.dp),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        PillNavigationItem(
+                            selected = tab == MainTab.RING,
+                            label = "Ring",
+                            onClick = { tab = MainTab.RING },
+                            icon = { Icon(Icons.Outlined.Home, contentDescription = "Ring") }
+                        )
+                        PillNavigationItem(
+                            selected = tab == MainTab.TASKS,
+                            label = "Tasks",
+                            onClick = { tab = MainTab.TASKS },
+                            icon = { Icon(Icons.Outlined.TaskAlt, contentDescription = "Tasks") }
+                        )
+                        PillNavigationItem(
+                            selected = tab == MainTab.ALARM,
+                            label = "Alarm",
+                            onClick = { tab = MainTab.ALARM },
+                            icon = { Icon(Icons.Outlined.Alarm, contentDescription = "Alarm") }
+                        )
+                    }
+                }
             }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when(tab) {
+            when (tab) {
                 MainTab.RING -> RingManagerScreen()
                 MainTab.TASKS -> TasksScreen()
                 MainTab.ALARM -> AlarmsScreen()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PillNavigationItem(
+    selected: Boolean,
+    label: String,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit
+) {
+    val background = if (selected) Color(0xFF171821) else Color.Transparent
+    val content = if (selected) Color.White else Color(0xFF171717)
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(background)
+            .clickable(onClick = onClick)
+            .padding(horizontal = if (selected) 22.dp else 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        CompositionLocalProvider(LocalContentColor provides content) {
+            icon()
+            if (selected) {
+                Spacer(Modifier.width(9.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, maxLines = 1)
             }
         }
     }
