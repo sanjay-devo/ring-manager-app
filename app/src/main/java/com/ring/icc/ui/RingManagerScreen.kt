@@ -255,7 +255,7 @@ fun RingManagerScreen() {
                 StatusHeader(
                     enabled = enabled,
                     ringerMode = ringerMode,
-                    summary = scheduleSummary(context, enabled, silentMinutes, ringMinutes, ::fmt),
+                    summary = if (rules.isNotEmpty()) "Custom rules control the schedule" else scheduleSummary(context, enabled, silentMinutes, ringMinutes, ::fmt),
                 )
 
                 // One toggle controls the whole schedule.
@@ -300,24 +300,26 @@ fun RingManagerScreen() {
                     }
                 }
 
-                SectionLabel(stringResource(R.string.section_times))
-                AppCard {
-                    TimeRow(
-                        icon = Icons.AutoMirrored.Outlined.VolumeOff,
-                        label = stringResource(R.string.silent_start),
-                        value = fmt(silentMinutes),
-                        onClick = { picker = PickerTarget.SILENT },
-                    )
-                    HorizontalDivider(color = LocalExtraColors.current.border, thickness = 1.dp)
-                    TimeRow(
-                        icon = Icons.AutoMirrored.Outlined.VolumeUp,
-                        label = stringResource(R.string.ring_restore),
-                        value = fmt(ringMinutes),
-                        onClick = { picker = PickerTarget.RING },
-                    )
+                if (rules.isEmpty()) {
+                    SectionLabel(stringResource(R.string.section_times))
+                    AppCard {
+                        TimeRow(
+                            icon = Icons.AutoMirrored.Outlined.VolumeOff,
+                            label = stringResource(R.string.silent_start),
+                            value = fmt(silentMinutes),
+                            onClick = { picker = PickerTarget.SILENT },
+                        )
+                        HorizontalDivider(color = LocalExtraColors.current.border, thickness = 1.dp)
+                        TimeRow(
+                            icon = Icons.AutoMirrored.Outlined.VolumeUp,
+                            label = stringResource(R.string.ring_restore),
+                            value = fmt(ringMinutes),
+                            onClick = { picker = PickerTarget.RING },
+                        )
+                    }
                 }
 
-                SectionLabel("Custom rules")
+                SectionLabel(if (rules.isEmpty()) "Custom rules" else "Custom schedule")
                 AppCard {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = Tokens.SpaceLg, vertical = Tokens.SpaceMd),
