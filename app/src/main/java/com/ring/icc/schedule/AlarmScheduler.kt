@@ -30,9 +30,11 @@ object AlarmScheduler {
         val store = ScheduleStore(context)
         val settings = store.load()
         cancelAll(context)
-        if (!settings.enabled || settings.silentMinutes == settings.ringMinutes) return
-        set(context, ACTION_SILENT, REQ_SILENT, ScheduleMath.nextTriggerMillis(settings.silentMinutes, nowMillis))
-        set(context, ACTION_RING, REQ_RING, ScheduleMath.nextTriggerMillis(settings.ringMinutes, nowMillis))
+        if (!settings.enabled) return
+        if (settings.silentMinutes != settings.ringMinutes) {
+            set(context, ACTION_SILENT, REQ_SILENT, ScheduleMath.nextTriggerMillis(settings.silentMinutes, nowMillis))
+            set(context, ACTION_RING, REQ_RING, ScheduleMath.nextTriggerMillis(settings.ringMinutes, nowMillis))
+        }
         val zoneNow = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(nowMillis), ZoneId.systemDefault())
         RuleScheduleMath.nextTransition(RuleStore(context).all(), zoneNow)?.let {
             set(context, ACTION_RULE_TRANSITION, REQ_RULE, it.toInstant().toEpochMilli())
@@ -47,8 +49,8 @@ object AlarmScheduler {
         reschedule(context, now.toInstant().toEpochMilli())
         val store = ScheduleStore(context)
         val s = store.load()
-        if (!s.enabled || s.silentMinutes == s.ringMinutes) return
-        val shouldBeSilent = ScheduleMath.isInSilentWindow(s.silentMinutes, s.ringMinutes, ScheduleMath.minutesOf(now)) ||
+        if (!s.enabled) return
+        val shouldBeSilent = (s.silentMinutes != s.ringMinutes && ScheduleMath.isInSilentWindow(s.silentMinutes, s.ringMinutes, ScheduleMath.minutesOf(now))) ||
             RuleScheduleMath.isSilent(RuleStore(context).all(), now)
         val expected = if (shouldBeSilent) AppliedMode.SILENT else AppliedMode.RING
         if (store.lastApplied != expected) {
