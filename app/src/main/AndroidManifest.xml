@@ -7,6 +7,9 @@
     <!-- Exact daily alarms (Android 12+ user-grantable "Alarms & reminders"). -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"
         tools:ignore="ProtectedPermissions" />
+    <!-- Ask the user to exempt Ring Manager from battery optimization when needed. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+        tools:ignore="ProtectedPermissions" />
     <!-- Re-create schedules after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
