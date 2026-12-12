@@ -130,7 +130,7 @@ private fun AlarmsScreen() {
             runCatching {
                 val name="ringtone_${System.currentTimeMillis()}" + (context.contentResolver.getType(uri)?.substringAfter("/")?.let { ".$it" } ?: ".audio")
                 val target=File(context.filesDir,name)
-                context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use(input::copyTo) }
+                context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
                 ringtonePath=Uri.fromFile(target).toString()
                 ringtoneName=target.name
             }
