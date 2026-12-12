@@ -20,18 +20,11 @@ class ScheduleStore(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    fun load(): ScheduleSettings {
-        // Migrate the app's previous built-in 4:45 PM default to the requested 5:00 PM.
-        val storedRing = prefs.getInt(KEY_RING, DEFAULT_RING)
-        val migratedRing = if (storedRing == LEGACY_DEFAULT_RING) DEFAULT_RING else storedRing
-        if (migratedRing != storedRing) prefs.edit().putInt(KEY_RING, migratedRing).apply()
-        return ScheduleSettings(
-            enabled = prefs.getBoolean(KEY_ENABLED, false),
-            silentMinutes = prefs.getInt(KEY_SILENT, DEFAULT_SILENT),
-            ringMinutes = migratedRing,
-        )
-    }
-
+    fun load(): ScheduleSettings = ScheduleSettings(
+        enabled = prefs.getBoolean(KEY_ENABLED, false),
+        silentMinutes = prefs.getInt(KEY_SILENT, DEFAULT_SILENT),
+        ringMinutes = prefs.getInt(KEY_RING, DEFAULT_RING),
+    )
     fun setEnabled(enabled: Boolean) = prefs.edit().putBoolean(KEY_ENABLED, enabled).apply()
     fun setSilentMinutes(minutes: Int) = prefs.edit().putInt(KEY_SILENT, minutes).apply()
     fun setRingMinutes(minutes: Int) = prefs.edit().putInt(KEY_RING, minutes).apply()
@@ -60,7 +53,6 @@ class ScheduleStore(context: Context) {
         private const val KEY_DND_BY_APP = "dnd_by_app"
         private const val KEY_ERROR = "last_error"
         const val DEFAULT_SILENT = 10 * 60        // 10:00 AM
-        private const val LEGACY_DEFAULT_RING = 16 * 60 + 45
-        const val DEFAULT_RING = 17 * 60           // 05:00 PM
+        const val DEFAULT_RING = 16 * 60 + 45     // 04:45 PM
     }
 }
