@@ -34,6 +34,7 @@
         </activity>
 
         <receiver android:name=".planner.PlannerAlarmReceiver" android:exported="false" />
+        <receiver android:name=".planner.TaskReminderReceiver" android:exported="false" />
         <receiver android:name=".planner.AlarmActionReceiver" android:exported="false" />
         <receiver android:name=".planner.PlannerBootReceiver" android:enabled="true" android:exported="false">
             <intent-filter>
