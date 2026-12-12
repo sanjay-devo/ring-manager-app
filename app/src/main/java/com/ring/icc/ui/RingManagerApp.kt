@@ -6,6 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,8 +30,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ring.icc.data.PlannerAlarm
@@ -116,19 +122,39 @@ private fun PillNavigationItem(
     onClick: () -> Unit,
     icon: @Composable () -> Unit
 ) {
-    val background = if (selected) Color(0xFF171821) else Color.Transparent
-    val content = if (selected) Color.White else Color(0xFF171717)
+    val haptics = LocalHapticFeedback.current
+    val background by animateColorAsState(
+        targetValue = if (selected) Color(0xFF171821) else Color.Transparent,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
+        label = "navigationPillBackground"
+    )
+    val content by animateColorAsState(
+        targetValue = if (selected) Color.White else Color(0xFF171717),
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 600f),
+        label = "navigationPillContent"
+    )
+    val iconScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (selected) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 650f),
+        label = "navigationIconScale"
+    )
     Row(
         modifier = Modifier
             .clip(CircleShape)
             .background(background)
-            .clickable(onClick = onClick)
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.78f, stiffness = 480f))
+            .clickable {
+                if (!selected) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+            }
             .padding(horizontal = if (selected) 22.dp else 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
         CompositionLocalProvider(LocalContentColor provides content) {
-            icon()
+            Box(Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) { icon() }
             if (selected) {
                 Spacer(Modifier.width(9.dp))
                 Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, maxLines = 1)
