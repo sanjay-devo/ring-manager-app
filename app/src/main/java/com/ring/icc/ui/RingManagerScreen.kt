@@ -122,6 +122,7 @@ fun RingManagerScreen() {
     var ringMinutes by remember { mutableIntStateOf(initial.ringMinutes) }
     var hasDnd by remember { mutableStateOf(RingerController.hasDndAccess(context)) }
     var canExact by remember { mutableStateOf(AlarmScheduler.canScheduleExact(context)) }
+    var batteryUnrestricted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
     var ringerMode by remember { mutableIntStateOf(RingerController.currentRingerMode(context)) }
     var lastError by remember { mutableStateOf(store.lastError) }
     var picker by rememberSaveable { mutableStateOf<PickerTarget?>(null) }
@@ -135,6 +136,7 @@ fun RingManagerScreen() {
     fun refreshSystemState() {
         hasDnd = RingerController.hasDndAccess(context)
         canExact = AlarmScheduler.canScheduleExact(context)
+        batteryUnrestricted = isIgnoringBatteryOptimizations(context)
         ringerMode = RingerController.currentRingerMode(context)
         lastError = store.lastError
     }
@@ -314,7 +316,7 @@ fun RingManagerScreen() {
                     store.lastError = null
                     lastError = null
                 }
-                if (enabled && !canExact) {
+                } else if (enabled && !canExact) {
                     NoticeCard(
                         icon = Icons.Outlined.Alarm,
                         tint = LocalExtraColors.current.warning,
@@ -325,7 +327,17 @@ fun RingManagerScreen() {
                         onAction = { openExactAlarmSettings(context) },
                     )
                 }
-                if (enabled && needsAutostartHint()) {
+                } else if (enabled && !batteryUnrestricted) {
+                    NoticeCard(
+                        icon = Icons.Outlined.PowerSettingsNew,
+                        tint = LocalExtraColors.current.info,
+                        title = stringResource(R.string.battery_needed_title),
+                        body = stringResource(R.string.battery_needed_body),
+                        actionLabel = stringResource(R.string.action_allow_battery),
+                        primary = false,
+                        onAction = { openBatterySettings(context) },
+                    )
+                } else if (enabled && needsAutostartHint()) {
                     NoticeCard(
                         icon = Icons.Outlined.PowerSettingsNew,
                         tint = LocalExtraColors.current.info,
@@ -333,7 +345,7 @@ fun RingManagerScreen() {
                         body = stringResource(R.string.autostart_body),
                         actionLabel = stringResource(R.string.action_app_settings),
                         primary = false,
-                        onAction = { openAppSettings(context) },
+                        onAction = { openAutostartSettings(context) },
                     )
                 }
             }
@@ -654,7 +666,63 @@ private fun openExactAlarmSettings(context: Context) {
     }
 }
 
-private fun openAppSettings(context: Context) {
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+    val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+    return power.isIgnoringBatteryOptimizations(context.packageName)
+}
+
+private fun openBatterySettings(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val request = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:${context.packageName}"),
+        )
+        if (!safeStart(context, request)) {
+            safeStart(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+}
+
+private fun openAutostartSettings(context: Context) {
+    val manufacturer = Build.MANUFACTURER.lowercase(Locale.ROOT)
+    val candidates = when {
+        listOf("xiaomi", "redmi", "poco").any { manufacturer.contains(it) } -> listOf(
+            "com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity",
+        )
+        listOf("oppo", "realme").any { manufacturer.contains(it) } -> listOf(
+            "com.coloros.safecenter/com.coloros.safecenter.permission.startup.StartupAppListActivity",
+            "com.oplus.safecenter/com.oplus.safecenter.permission.startup.StartupAppListActivity",
+            "com.oplus.safecenter/com.oplus.safecenter.startupapp.StartupAppListActivity",
+        )
+        listOf("vivo", "iqoo").any { manufacturer.contains(it) } -> listOf(
+            "com.iqoo.secure/.safeguard.PurviewTabActivity",
+            "com.vivo.permissionmanager/.activity.BgStartUpManagerActivity",
+        )
+        listOf("huawei", "honor").any { manufacturer.contains(it) } -> listOf(
+            "com.huawei.systemmanager/.startupmgr.ui.StartupNormalAppListActivity",
+            "com.huawei.systemmanager/.appcontrol.activity.StartupAppControlActivity",
+        )
+        manufacturer.contains("oneplus") -> listOf(
+            "com.oplus.safecenter/com.oplus.safecenter.permission.startup.StartupAppListActivity",
+            "com.oneplus.security/.chainlaunch.view.ChainLaunchAppListActivity",
+        )
+        else -> emptyList()
+    }
+
+    for (component in candidates) {
+        val parts = component.split("/", limit = 2)
+        if (safeStart(context, Intent().setClassName(parts[0], parts[1]))) return
+    }
+
+    val securityApps = listOf(
+        "com.miui.securitycenter", "com.coloros.safecenter", "com.oplus.safecenter",
+        "com.iqoo.secure", "com.vivo.permissionmanager", "com.huawei.systemmanager",
+    )
+    for (packageName in securityApps) {
+        val launch = context.packageManager.getLaunchIntentForPackage(packageName)
+        if (launch != null && safeStart(context, launch)) return
+    }
     safeStart(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
 }
 
