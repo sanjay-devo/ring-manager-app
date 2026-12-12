@@ -88,11 +88,14 @@ class SchedulingRobolectricTest {
 
     @Test fun alarmReceiverSilencesAndBooksNextDay() {
         store.setEnabled(true)
+        // Receiver evaluates the real schedule against the device clock; pin it to each alarm time.
+        ShadowSystemClock.setCurrentTimeMillis(at(10, 0).toInstant().toEpochMilli())
         ScheduleAlarmReceiver().onReceive(context, Intent(AlarmScheduler.ACTION_SILENT))
         assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
         assertEquals(AppliedMode.SILENT, store.lastApplied)
         assertEquals(2, shadowOf(am).scheduledAlarms.size)
 
+        ShadowSystemClock.setCurrentTimeMillis(at(16, 45).toInstant().toEpochMilli())
         ScheduleAlarmReceiver().onReceive(context, Intent(AlarmScheduler.ACTION_RING))
         assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
         assertEquals(AppliedMode.RING, store.lastApplied)
