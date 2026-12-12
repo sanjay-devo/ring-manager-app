@@ -30,7 +30,7 @@
     <string name="battery_needed_title">Allow unrestricted battery use</string>
     <string name="battery_needed_body">Allow Ring Manager to run without battery optimization so the phone is less likely to delay its scheduled changes.</string>
     <string name="autostart_title">Keep it running after a restart</string>
-    <string name="autostart_body">On this phone, turn on Autostart and set Battery saver to \"No restrictions\" for Ring Manager, so the schedule survives a restart.</string>
+    <string name="autostart_body">On this phone, enable Autostart for Ring Manager so the schedule can be restored after a restart.</string>
 
     <string name="dnd_dialog_title">Allow Do Not Disturb access</string>
     <string name="dnd_dialog_body">To turn on Silent mode at your set time, find Ring Manager on the next screen and allow access. Come back here and the schedule turns on.</string>
