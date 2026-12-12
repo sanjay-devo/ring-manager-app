@@ -27,6 +27,8 @@
     <string name="dnd_needed_body">Android only lets apps switch the phone to Silent with this access. Ring Manager uses it for nothing else.</string>
     <string name="exact_needed_title">Allow alarms for on-time changes</string>
     <string name="exact_needed_body">Without \"Alarms &amp; reminders\" access, Android may change the mode a few minutes late.</string>
+    <string name="battery_needed_title">Allow unrestricted battery use</string>
+    <string name="battery_needed_body">Allow Ring Manager to run without battery optimization so the phone is less likely to delay its scheduled changes.</string>
     <string name="autostart_title">Keep it running after a restart</string>
     <string name="autostart_body">On this phone, turn on Autostart and set Battery saver to \"No restrictions\" for Ring Manager, so the schedule survives a restart.</string>
 
@@ -35,7 +37,8 @@
 
     <string name="action_allow_access">Allow access</string>
     <string name="action_allow_alarms">Allow alarms</string>
-    <string name="action_app_settings">Open app settings</string>
+    <string name="action_app_settings">Open autostart settings</string>
+    <string name="action_allow_battery">Allow battery access</string>
     <string name="action_open_settings">Open settings</string>
     <string name="action_not_now">Not now</string>
     <string name="action_save">Save</string>
